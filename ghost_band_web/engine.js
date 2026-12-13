@@ -59,6 +59,7 @@ const GB = (() => {
       this.busy = this._process(final); await this.busy; this.busy = null;
     }
     async _process(final) {
+      if (!session) return;                                     // model still loading: keep the audio, analyse later
       const total = final ? 1 + Math.floor(this.len / HOP) : Math.max(0, Math.floor((this.len - WIN / 2) / HOP) + 1);
       while (this.done < total) {
         const nb = Math.min(128, total - this.done), data = new Float32Array(nb * WIN);
