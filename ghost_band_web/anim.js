@@ -2,9 +2,9 @@
    app.js sends a 'ghostband:note' event for every note while the band plays:
      { note: 62, start: 1.2, end: 1.7, strength: 0..1, range: [lowestNote, highestNote], instruments: ['saung', ...] }
 
-   Saung Gauk:
-     - if anim/saung/manifest.json exists -> plays the Unity frames (image sequence) on every note
-     - otherwise -> a simple drawn saung whose string for that pitch is plucked (low note = long string)
+   Saung Gauk: Han's Unity art (anim/saung/body.png, strings.png, front.png) with the Unity shaders
+     ported to WebGL - each note plucks the string for its pitch, tassels sway while the band plays.
+     Fallbacks: frames from anim/saung/manifest.json, then a simple drawn saung.
 */
 const GBAnim = (() => {
   const players = {};
@@ -90,12 +90,148 @@ const GBAnim = (() => {
     };
   }
 
+  // ---------------------------------------------------------------- Saung Gauk from the Unity art + shaders
+  // Port of StringVibration.cs + UIStringVibrate.shader and BreezeSway.cs + UIBreezeSway.shader.
+  // Same numbers as in Unity. Only the trigger changed: a NOTE plucks the string for its pitch (Unity: pointing).
+  const SAUNG = {
+    amplitude: 10, vibrateHz: 7, decay: 3.5, glow: 0.25, ghost: 0.35, maxMoving: 3, calm: 0.7,   // StringVibration
+    breezeAmp: 2.5, breezeSpeed: 0.6, fadeSpeed: 1.5, regionMinX: 0.75, topY: 0.4, bottomY: 0.0,    // BreezeSway
+    strings: [   // start x,y  end x,y (0-1, y up) measured from Saung_Strings.png; [0] = longest = lowest
+      [0.1905, 0.1817, 0.8926, 0.5261], [0.1978, 0.1731, 0.8913, 0.5133], [0.2133, 0.1608, 0.8898, 0.5048],
+      [0.2267, 0.1533, 0.8859, 0.4889], [0.2398, 0.1464, 0.8793, 0.4674], [0.2583, 0.1405, 0.8737, 0.4535],
+      [0.2729, 0.1346, 0.8699, 0.4401], [0.2914, 0.1274, 0.8620, 0.4245], [0.3166, 0.1226, 0.8568, 0.4110],
+      [0.3470, 0.1210, 0.8501, 0.3927], [0.3787, 0.1183, 0.8407, 0.3713], [0.4038, 0.1169, 0.8341, 0.3571],
+      [0.4382, 0.1183, 0.8263, 0.3408], [0.4897, 0.1242, 0.8213, 0.3316], [0.5395, 0.1336, 0.8132, 0.3147],
+      [0.5768, 0.1418, 0.8103, 0.3050]],
+  };
+  const VS = `attribute vec2 p; attribute vec2 t; varying vec2 uv; void main(){ uv=t; gl_Position=vec4(p,0.,1.); }`;
+  const FS_PLAIN = `precision mediump float; varying vec2 uv; uniform sampler2D tex; void main(){ gl_FragColor=texture2D(tex,uv); }`;
+  const FS_STRINGS = `precision highp float; varying vec2 uv; uniform sampler2D tex; uniform vec4 texel;
+    uniform float amp, glowAmt, ghostAmt, count; uniform vec4 line[24]; uniform vec4 state[24];
+    void main(){
+      vec2 size = texel.zw, px = uv * size; float best = 1e9, swing = 0., amt = 0.; vec2 nrm = vec2(0.);
+      for (int j = 0; j < 24; j++) {
+        if (float(j) < count) {
+          vec2 a = line[j].xy * size, b = line[j].zw * size, ab = b - a; float len = max(length(ab), .001);
+          vec2 d = ab / len, n = vec2(-d.y, d.x); float u = dot(px - a, d) / len, dist = abs(dot(px - a, n));
+          if (u > -.03 && u < 1.03 && dist < best) { best = dist; nrm = n; float env = sin(3.14159 * clamp(u, 0., 1.));
+            swing = state[j].y * state[j].x * env; amt = state[j].x * env; }
+        }
+      }
+      vec2 o = nrm * swing * amp * texel.xy;
+      vec4 c1 = texture2D(tex, uv - o), c2 = texture2D(tex, uv + o);
+      vec4 p1 = vec4(c1.rgb * c1.a, c1.a), p2 = vec4(c2.rgb * c2.a, c2.a);
+      vec4 p = mix(p1, max(p1, p2), ghostAmt * clamp(amt * 2., 0., 1.));
+      vec4 c = vec4(p.rgb / max(p.a, .001), p.a); c.rgb = clamp(c.rgb * (1. + glowAmt * amt), 0., 1.);
+      gl_FragColor = c;
+    }`;
+  const FS_BREEZE = `precision highp float; varying vec2 uv; uniform sampler2D tex; uniform vec4 texel;
+    uniform float amount, amp, phase, minX, topY, bottomY;
+    void main(){
+      vec2 q = uv; float hang = clamp((topY - q.y) / max(.001, topY - bottomY), 0., 1.); hang *= hang;
+      float region = smoothstep(minX - .03, minX, q.x), t = phase * 6.28318;
+      float wave = sin(t + q.y * 9. + q.x * 14.) * .7 + sin(t * .53 + q.x * 25.) * .3;
+      float dx = wave * amp * hang * region * amount;
+      q.x -= dx * texel.x; q.y += abs(dx) * .15 * texel.y;
+      gl_FragColor = texture2D(tex, q);
+    }`;
+
+  async function saungGL(canvas) {
+    const load = f => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = 'anim/saung/' + f; });
+    const [body, strings, front] = await Promise.all(['body.png', 'strings.png', 'front.png'].map(load));
+    const gl = canvas.getContext('webgl', { premultipliedAlpha: false, alpha: true, antialias: true });
+    if (!gl) throw new Error('no WebGL');
+    const prog = fs => { const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]]) {
+        const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+      gl.linkProgram(p); return p; };
+    const P = { plain: prog(FS_PLAIN), strings: prog(FS_STRINGS), breeze: prog(FS_BREEZE) };
+    const tex = im => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      // power-of-two copy so the GPU can make smooth smaller versions (mipmaps): thin strings stay
+      // clean lines when the picture is shown small. uv 0-1 still means the whole picture.
+      const c = document.createElement('canvas'); c.width = c.height = 1024;
+      c.getContext('2d').drawImage(im, 0, 0, 1024, 1024);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);                       // uv y up, like Unity
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+        gl.texParameteri(gl.TEXTURE_2D, k, v);
+      return t; };
+    const T = { body: tex(body), strings: tex(strings), front: tex(front) };
+    const IW = body.width, IH = body.height, buf = gl.createBuffer();
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const N = SAUNG.strings.length, amt = new Float32Array(24), phase = new Float32Array(24),
+          pluckT = new Float32Array(24), muted = new Uint8Array(24), state = new Float32Array(96),
+          lines = new Float32Array(96);
+    SAUNG.strings.forEach((s, i) => lines.set(s, i * 4));
+    let breeze = 0, bPhase = 0, playing = false, last = performance.now();
+
+    function pluck(i) {                         // same "at most 3 moving" rule as StringVibration.Pluck
+      const limit = Math.max(1, SAUNG.maxMoving) - 1;
+      for (;;) { let count = 0, oldest = -1;
+        for (let k = 0; k < 24; k++) { if (k === i || muted[k] || amt[k] < .05) continue; count++;
+          if (oldest < 0 || pluckT[k] < pluckT[oldest]) oldest = k; }
+        if (count <= limit || oldest < 0) break; muted[oldest] = 1; }
+      amt[i] = 1; phase[i] = .25; muted[i] = 0; pluckT[i] = performance.now();
+    }
+    return {
+      note(d) {   // pitch -> string: low = long string; a narrow melody stays in the middle of the harp
+        const [lo, hi] = d.range, spread = Math.min((N - 1) / Math.max(1, hi - lo), 1.2);
+        const i = Math.round((N - 1) / 2 + (d.note - (lo + hi) / 2) * spread);
+        pluck(Math.max(0, Math.min(N - 1, i)));
+      },
+      setPlaying(on) { playing = on; },
+      draw(_, W, H) {
+        const now = performance.now(), dt = Math.min(.1, (now - last) / 1000); last = now;
+        let moving = false;
+        for (let i = 0; i < 24; i++) {
+          amt[i] *= Math.exp(-(muted[i] ? SAUNG.decay * 8 : SAUNG.decay) * dt);
+          phase[i] += dt * SAUNG.vibrateHz * SAUNG.calm * (1 + .04 * i);
+          state[i * 4] = amt[i]; state[i * 4 + 1] = Math.sin(phase[i] * 6.28318);
+          if (amt[i] > .003) moving = true;
+        }
+        breeze += ((playing ? 1 : 0) - breeze) * (1 - Math.exp(-SAUNG.fadeSpeed * dt));
+        bPhase = (bPhase + dt * SAUNG.breezeSpeed) % 1000;
+        // fit the picture in the box
+        const dpr = devicePixelRatio || 1; gl.viewport(0, 0, W * dpr, H * dpr);
+        gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+        const s = Math.min(W / IW, H / IH), qx = IW * s / W, qy = IH * s / H;
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-qx, -qy, 0, 0, qx, -qy, 1, 0, -qx, qy, 0, 1, qx, qy, 1, 1]), gl.STREAM_DRAW);
+        const layer = (p, t, set) => {
+          gl.useProgram(p);
+          const ap = gl.getAttribLocation(p, 'p'), at = gl.getAttribLocation(p, 't');
+          gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 2, gl.FLOAT, false, 16, 0);
+          gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 16, 8);
+          gl.bindTexture(gl.TEXTURE_2D, t); const u = n => gl.getUniformLocation(p, n);
+          gl.uniform4f(u('texel'), 1 / IW, 1 / IH, IW, IH); if (set) set(u);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        };
+        layer(P.plain, T.body);
+        layer(P.strings, T.strings, u => { gl.uniform1f(u('amp'), SAUNG.amplitude); gl.uniform1f(u('glowAmt'), SAUNG.glow);
+          gl.uniform1f(u('ghostAmt'), SAUNG.ghost); gl.uniform1f(u('count'), N);
+          gl.uniform4fv(u('line'), lines); gl.uniform4fv(u('state'), state); });
+        layer(P.breeze, T.front, u => { gl.uniform1f(u('amount'), breeze); gl.uniform1f(u('amp'), SAUNG.breezeAmp);
+          gl.uniform1f(u('phase'), bPhase); gl.uniform1f(u('minX'), SAUNG.regionMinX);
+          gl.uniform1f(u('topY'), SAUNG.topY); gl.uniform1f(u('bottomY'), SAUNG.bottomY); });
+        last = now;
+        return moving || playing || breeze > .002;        // keep animating while anything moves
+      },
+    };
+  }
+
   // ---------------------------------------------------------------- mount + drive
   async function mount(name, box) {
     const cv = document.createElement('canvas'); box.appendChild(cv);
-    const seq = name === 'saung' ? await loadFrames('saung') : null;
-    const p = { cv, player: seq ? framePlayer(cv, seq) : saungPlayer(), dirty: true };
-    players[name] = p; loop();
+    let player = null;
+    if (name === 'saung') {
+      try { player = await saungGL(cv); } catch (e) { console.warn('Saung art/WebGL not available, using the simple drawing', e); }
+      if (!player) { const seq = await loadFrames('saung'); if (seq) player = framePlayer(cv, seq); }
+      if (!player) { cv.remove(); const c2 = document.createElement('canvas'); box.appendChild(c2); players[name] = { cv: c2, player: saungPlayer(), dirty: true }; loop(); return; }
+    }
+    players[name] = { cv, player, dirty: true }; loop();
   }
   let looping = false;
   function loop() {
@@ -107,7 +243,7 @@ const GBAnim = (() => {
         if (!W || !H) continue;
         if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); p.dirty = true; }
         if (!p.dirty && !p.active) continue;
-        const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+        let g = null; if (!p.player.setPlaying) { g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); }
         p.active = p.player.draw(g, W, H); p.dirty = false; busy = busy || p.active;
       }
       if (busy) requestAnimationFrame(tick); else looping = false;
@@ -118,6 +254,9 @@ const GBAnim = (() => {
     for (const name of e.detail.instruments) if (players[name]) { players[name].player.note(e.detail); players[name].active = true; }
     loop();
   });
+  // play / pause from app.js (the tassels sway while the band plays)
+  addEventListener('ghostband:play', () => { for (const p of Object.values(players)) if (p.player.setPlaying) { p.player.setPlaying(true); p.active = true; } loop(); });
+  addEventListener('ghostband:pause', () => { for (const p of Object.values(players)) if (p.player.setPlaying) p.player.setPlaying(false); loop(); });
   addEventListener('resize', () => { for (const p of Object.values(players)) p.dirty = true; loop(); });
 
   return { mount };

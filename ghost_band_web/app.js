@@ -266,7 +266,7 @@ function play(from = 0) {
   let next = 0; while (next < notes.length && notes[next].s < from) next++;
   playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0: t0 - from, dur: bandDur(), master, next };
   applyGains();
-  $('play').textContent = '❚❚';
+  $('play').textContent = '❚❚'; dispatchEvent(new Event('ghostband:play'));
   const lo = Math.min(...notes.map(e => e.n)), hi = Math.max(...notes.map(e => e.n));
   const pk = Math.max(...notes.map(e => e.db));
   const me = playing;
@@ -293,7 +293,7 @@ function applyGains() {
 }
 function stopSources() {
   playing.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
-  playing.master.disconnect(); playing = null;
+  playing.master.disconnect(); playing = null; dispatchEvent(new Event('ghostband:pause'));
 }
 function pause() {
   if (!playing) return;
