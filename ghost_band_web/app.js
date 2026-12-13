@@ -13,15 +13,16 @@ const tracks = {                   // the band (GarageBand-style rows)
   hum:     { title: 'Your hum',   sub: 'original',         weight: 0.6, vol: 1, mute: true,  data: null },
 };
 
-// ------------------------------------------------------------ loading
-(async () => {
+// ------------------------------------------------------------ loading (in the background - humming can start right away)
+const ready = (async () => {
   try {
     let p1 = 0, p2 = 0; const bar = () => $('lbar').style.width = (40 * p1 + 60 * p2) + '%';
     await GB.loadModel('crepe-tiny.onnx'); p1 = 1; bar();
     await GB.loadSamples('samples/', p => { p2 = p; bar(); });
     $('loading').classList.add('gone');
   } catch (e) {
-    $('loading').innerHTML = '<div>Could not load the instruments.<br><small>' + e.message + '</small></div>';
+    $('loading').classList.add('err'); $('ltext').textContent = 'Could not load the instruments: ' + e.message;
+    throw e;
   }
 })();
 
@@ -34,26 +35,44 @@ function drawView() {
   const lo = 40, hi = 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
   g.font = '10px Segoe UI, sans-serif';
   for (let m = lo; m <= hi; m++) {                      // staff: a line per semitone, C's labelled
-    g.fillStyle = m % 12 === 0 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.035)';
+    g.fillStyle = m % 12 === 0 ? 'rgba(255,180,92,.16)' : 'rgba(255,180,92,.05)';
     g.fillRect(0, y(m), W, 1);
-    if (m % 12 === 0) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText('C' + (m / 12 - 1), 4, y(m) - 3); }
+    if (m % 12 === 0) { g.fillStyle = 'rgba(255,217,163,.45)'; g.fillText('C' + (m / 12 - 1), 4, y(m) - 3); }
   }
-  g.fillStyle = 'rgba(217,164,65,.85)';                 // the notes the band will play
+  g.fillStyle = 'rgba(242,139,44,.85)';                 // the notes the band will play
   for (const e of notes) { const yy = y(e.n); g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
   for (const [k, f, c] of view.frames) {                // live pitch from CREPE
     if (c < 0.5) continue;
     const m = 12 * Math.log2(f / 440) + 69;
-    g.fillStyle = `rgba(232,230,225,${Math.min(1, (c - 0.4) * 1.5)})`;
+    g.fillStyle = `rgba(255,217,163,${Math.min(1, (c - 0.4) * 1.5)})`;
     g.fillRect(x(k / 100), y(m) - 1, 2, 2);
   }
-  if (view.playhead >= 0) { g.fillStyle = '#d9a441'; g.fillRect(x(view.playhead), 0, 2, H); }
+  if (view.playhead >= 0) { g.fillStyle = '#FFD9A3'; g.fillRect(x(view.playhead), 0, 2, H); }
 }
+
+// ------------------------------------------------------------ phone audio
+// Phones only allow sound that is started by a tap, so the playback context is created/unlocked on
+// the first tap anywhere. iPhone (Safari 17+): 'playback' = use the loud speaker and ignore the silent switch.
+let actx = null, playing = null;
+function setSession(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
+function unlockAudio() {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state !== 'running') actx.resume().catch(() => {});
+  if (!unlockAudio.done) {          // a silent blip makes iOS treat the context as started by the user
+    const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource(); s.buffer = b; s.connect(actx.destination); s.start();
+    unlockAudio.done = true;
+  }
+}
+addEventListener('pointerdown', unlockAudio, true);
+addEventListener('touchend', unlockAudio, true);
+setSession('playback');
 
 // ------------------------------------------------------------ recording
 $('rec').onclick = () => rec ? stopRec() : startRec();
 
 async function startRec() {
   if (playing) stopPlay();
+  unlockAudio(); setSession('play-and-record');
   let stream;
   try {   // browser voice "clean-up" damages long hummed notes, so turn it off
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
@@ -84,10 +103,10 @@ async function startRec() {
     listener.push(Float32Array.from(out));
     if (!running) { running = true; listener.process().then(() => running = false); }
     let pk = 0; for (let i = 0; i < raw.length; i += 8) pk = Math.max(pk, Math.abs(raw[i]));
-    $('level').style.transform = `scale(${0.6 + Math.min(1, pk * 3) * 0.55})`;
+    $('level').style.transform = `scale(${1 + Math.min(1, pk * 3) * 0.45})`;
   };
-  $('recWrap').classList.add('recording'); $('rec').textContent = 'STOP';
-  status('Hum now… the white line is your voice');
+  $('recWrap').classList.add('recording'); $('recLabel').innerHTML = 'Listening<span class="dots"></span>';
+  status('Hum now… the light line is your voice');
   const tick = () => {
     if (!rec) return;
     const s = (performance.now() - rec.t0) / 1000;
@@ -101,9 +120,10 @@ async function startRec() {
 async function stopRec() {
   const r = rec; rec = null;
   r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
-  $('recWrap').classList.remove('recording'); $('rec').textContent = 'HUM';
-  $('timer').textContent = 'press to start · max 20 s';
+  $('recWrap').classList.remove('recording'); $('recLabel').textContent = 'Tap to hum';
+  $('timer').textContent = 'max 20 s';
   humSR = r.ctx.sampleRate; r.ctx.close();
+  setSession('playback');            // back to the loud speaker for the band
   const n = r.raw.reduce((a, c) => a + c.length, 0); humAudio = new Float32Array(n);
   let o = 0; for (const c of r.raw) { humAudio.set(c, o); o += c.length; }
   humSec = n / humSR;
@@ -116,6 +136,7 @@ $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (playing) stopPlay();
   try {
+    await ready;
     status('Listening<span class="dots"></span>');
     const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await f.arrayBuffer());
     const ctx = new OfflineAudioContext(1, Math.ceil(buf.duration * GB.CREPE_SR), GB.CREPE_SR);
@@ -140,6 +161,7 @@ async function makeBand() {
   $('rec').disabled = true;
   status('Finishing<span class="dots"></span>');
   try {
+    if (!(await ready.then(() => true, () => false))) { status('The instruments could not load. Check the internet and reload.', 'err'); return; }
     await listener.process(true);                         // only the last few frames are left
     const lines = [];
     const res = GB.findNotes(listener, { key: $('key').value, log: m => lines.push(m) });
@@ -152,7 +174,8 @@ async function makeBand() {
     view.dur = Math.max(4, Math.min(view.dur, humSec + 0.5));   // zoom the view to the hum
     drawView(); buildMixer();
     status(`${notes.length} notes${res.key ? ' · key ' + res.key : ''} · ready in ${Math.round(performance.now() - t)} ms ✦`);
-    play();
+    if (actx && actx.state === 'running') play();
+    else status(`${notes.length} notes · ready ✦ — tap ▶ to listen`);
   } catch (e) { console.error(e); status('Something went wrong: ' + e.message, 'err'); }
   finally { $('rec').disabled = false; }
 }
@@ -182,7 +205,7 @@ function buildMixer() {
     }
     box.appendChild(row);
   }
-  $('mixer').classList.add('show');
+  $('mixer').classList.add('show'); $('mixEmpty').style.display = 'none';
 }
 const live = k => tracks[k].data && !tracks[k].soon;
 const weightOf = t => t.mute ? 0 : t.weight * t.vol;
@@ -192,12 +215,10 @@ $('dlMidi').onclick = () => notes.length && save(GB.midiBlob(notes), 'notes_hear
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 // ------------------------------------------------------------ playback
-let actx = null, playing = null;
 $('play').onclick = () => playing ? stopPlay() : play();
 
 function play() {
-  if (!actx) actx = new AudioContext();
-  actx.resume();
+  unlockAudio();
   const master = actx.createDynamicsCompressor();          // safety limiter when sliders go up
   master.threshold.value = -3; master.ratio.value = 12; master.connect(actx.destination);
   const gains = {}, srcs = [], t0 = actx.currentTime + 0.05; let dur = 0;
@@ -210,7 +231,7 @@ function play() {
     const g = actx.createGain(); s.connect(g).connect(master); s.start(t0);
     gains[k] = g; srcs.push(s); dur = Math.max(dur, b.duration);
   }
-  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0, dur, master };
+  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0, dur, master, next: 0 };
   applyGains();
   $('play').textContent = '■';
   const tick = () => {
@@ -218,6 +239,11 @@ function play() {
     const p = actx.currentTime - playing.t0;
     if (p >= playing.dur) { stopPlay(); return; }
     view.playhead = Math.max(0, p); drawView();
+    while (playing.next < notes.length && notes[playing.next].s <= p) {       // tell the stage: a note starts now
+      const e = notes[playing.next++];
+      dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e,
+        instruments: Object.keys(tracks).filter(k => k !== 'hum' && live(k) && !tracks[k].mute) } }));
+    }
     $('ptime').textContent = `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, '0')}`;
     requestAnimationFrame(tick);
   };
