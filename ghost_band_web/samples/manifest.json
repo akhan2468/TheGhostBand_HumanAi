@@ -1,0 +1,157 @@
+{
+ "sr": 48000,
+ "saung": {
+  "notes": [
+   {
+    "note": 41,
+    "cents": 3.0,
+    "file": "saung/041.mp3"
+   },
+   {
+    "note": 48,
+    "cents": 5.0,
+    "file": "saung/048.mp3"
+   },
+   {
+    "note": 50,
+    "cents": 27.0,
+    "file": "saung/050.mp3"
+   },
+   {
+    "note": 53,
+    "cents": 24.0,
+    "file": "saung/053.mp3"
+   },
+   {
+    "note": 55,
+    "cents": 3.0,
+    "file": "saung/055.mp3"
+   },
+   {
+    "note": 57,
+    "cents": 22.0,
+    "file": "saung/057.mp3"
+   },
+   {
+    "note": 60,
+    "cents": 9.0,
+    "file": "saung/060.mp3"
+   },
+   {
+    "note": 62,
+    "cents": 29.0,
+    "file": "saung/062.mp3"
+   },
+   {
+    "note": 64,
+    "cents": 8.0,
+    "file": "saung/064.mp3"
+   },
+   {
+    "note": 65,
+    "cents": 8.0,
+    "file": "saung/065.mp3"
+   },
+   {
+    "note": 67,
+    "cents": 9.0,
+    "file": "saung/067.mp3"
+   },
+   {
+    "note": 69,
+    "cents": 23.0,
+    "file": "saung/069.mp3"
+   },
+   {
+    "note": 72,
+    "cents": 11.0,
+    "file": "saung/072.mp3"
+   },
+   {
+    "note": 74,
+    "cents": 8.0,
+    "file": "saung/074.mp3"
+   }
+  ]
+ },
+ "pattala": {
+  "notes": [
+   {
+    "note": 57,
+    "cents": -4.0,
+    "file": "pattala/057.mp3"
+   },
+   {
+    "note": 59,
+    "cents": 16.0,
+    "file": "pattala/059.mp3"
+   },
+   {
+    "note": 60,
+    "cents": -2.0,
+    "file": "pattala/060.mp3"
+   },
+   {
+    "note": 62,
+    "cents": -31.0,
+    "file": "pattala/062.mp3"
+   },
+   {
+    "note": 64,
+    "cents": -8.0,
+    "file": "pattala/064.mp3"
+   },
+   {
+    "note": 65,
+    "cents": 1.0,
+    "file": "pattala/065.mp3"
+   },
+   {
+    "note": 67,
+    "cents": 28.0,
+    "file": "pattala/067.mp3"
+   },
+   {
+    "note": 69,
+    "cents": 7.0,
+    "file": "pattala/069.mp3"
+   },
+   {
+    "note": 71,
+    "cents": 6.0,
+    "file": "pattala/071.mp3"
+   },
+   {
+    "note": 72,
+    "cents": 7.0,
+    "file": "pattala/072.mp3"
+   },
+   {
+    "note": 74,
+    "cents": -12.0,
+    "file": "pattala/074.mp3"
+   },
+   {
+    "note": 76,
+    "cents": 2.0,
+    "file": "pattala/076.mp3"
+   },
+   {
+    "note": 77,
+    "cents": 5.0,
+    "file": "pattala/077.mp3"
+   },
+   {
+    "note": 79,
+    "cents": 4.0,
+    "file": "pattala/079.mp3"
+   }
+  ]
+ },
+ "baked": {
+  "silk": 0.5,
+  "decay": 0.35,
+  "denoise": 1.0,
+  "highpass": 180
+ }
+}

@@ -1,0 +1,236 @@
+/* The Ghost Band - page logic: record, live pitch view, instant band, mixer. */
+const $ = id => document.getElementById(id);
+const MAX_SEC = 20;
+const status = (msg, cls = '') => { $('status').className = cls; $('status').innerHTML = msg; };
+
+// ------------------------------------------------------------ state
+let listener = null, humSec = 0, humAudio = null, humSR = 48000, notes = [];
+let rec = null;                    // recording session
+const tracks = {                   // the band (GarageBand-style rows)
+  saung:   { title: 'Saung Gauk', sub: 'harp',             weight: 1.0, vol: 1, mute: false, data: null },
+  pattala: { title: 'Pattala',    sub: 'bamboo xylophone', weight: 0.8, vol: 1, mute: false, data: null },
+  hne:     { title: 'Hne',        sub: 'oboe',             weight: 0.7, vol: 1, mute: false, data: null, soon: true },
+  hum:     { title: 'Your hum',   sub: 'original',         weight: 0.6, vol: 1, mute: true,  data: null },
+};
+
+// ------------------------------------------------------------ loading
+(async () => {
+  try {
+    let p1 = 0, p2 = 0; const bar = () => $('lbar').style.width = (40 * p1 + 60 * p2) + '%';
+    await GB.loadModel('crepe-tiny.onnx'); p1 = 1; bar();
+    await GB.loadSamples('samples/', p => { p2 = p; bar(); });
+    $('loading').classList.add('gone');
+  } catch (e) {
+    $('loading').innerHTML = '<div>Could not load the instruments.<br><small>' + e.message + '</small></div>';
+  }
+})();
+
+// ------------------------------------------------------------ pitch view (live line + note bars)
+const view = { frames: [], dur: MAX_SEC, playhead: -1 };
+function drawView() {
+  const cv = $('cv'), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const lo = 40, hi = 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
+  g.font = '10px Segoe UI, sans-serif';
+  for (let m = lo; m <= hi; m++) {                      // staff: a line per semitone, C's labelled
+    g.fillStyle = m % 12 === 0 ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.035)';
+    g.fillRect(0, y(m), W, 1);
+    if (m % 12 === 0) { g.fillStyle = 'rgba(255,255,255,.3)'; g.fillText('C' + (m / 12 - 1), 4, y(m) - 3); }
+  }
+  g.fillStyle = 'rgba(217,164,65,.85)';                 // the notes the band will play
+  for (const e of notes) { const yy = y(e.n); g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
+  for (const [k, f, c] of view.frames) {                // live pitch from CREPE
+    if (c < 0.5) continue;
+    const m = 12 * Math.log2(f / 440) + 69;
+    g.fillStyle = `rgba(232,230,225,${Math.min(1, (c - 0.4) * 1.5)})`;
+    g.fillRect(x(k / 100), y(m) - 1, 2, 2);
+  }
+  if (view.playhead >= 0) { g.fillStyle = '#d9a441'; g.fillRect(x(view.playhead), 0, 2, H); }
+}
+
+// ------------------------------------------------------------ recording
+$('rec').onclick = () => rec ? stopRec() : startRec();
+
+async function startRec() {
+  if (playing) stopPlay();
+  let stream;
+  try {   // browser voice "clean-up" damages long hummed notes, so turn it off
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+  } catch (e) { status('Microphone blocked. Allow the mic for this page and try again.', 'err'); return; }
+  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream);
+  const lp1 = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter();       // anti-alias before going to 16 kHz
+  lp1.type = lp2.type = 'lowpass'; lp1.frequency.value = lp2.frequency.value = 7000;
+  const merge = ctx.createChannelMerger(2), proc = ctx.createScriptProcessor(4096, 2, 1);
+  src.connect(merge, 0, 0); src.connect(lp1).connect(lp2).connect(merge, 0, 1);
+  merge.connect(proc); proc.connect(ctx.destination);
+  const ratio = ctx.sampleRate / GB.CREPE_SR;
+  rec = { ctx, stream, proc, raw: [], pos: 0, prev: 0, t0: performance.now() };
+  listener = new GB.Listener((k, f, c) => view.frames.push([k, f, c]));
+  notes = []; view.frames = []; view.dur = MAX_SEC; view.playhead = -1;
+  $('mixer').classList.remove('show');
+  let running = false;
+  proc.onaudioprocess = e => {
+    if (!rec) return;
+    const raw = e.inputBuffer.getChannelData(0), flt = e.inputBuffer.getChannelData(1);
+    rec.raw.push(new Float32Array(raw));
+    // stream-resample to 16 kHz (linear) and hand to CREPE
+    const out = []; let t = rec.pos;
+    while (t <= flt.length - 1) { const i = Math.floor(t), fr = t - i, a = i < 0 ? rec.prev : flt[i];
+      out.push(a + (flt[i + 1 >= 0 ? i + 1 : 0] - a) * fr); t += ratio; }
+    rec.pos = t - flt.length; rec.prev = flt[flt.length - 1];
+    listener.push(Float32Array.from(out));
+    if (!running) { running = true; listener.process().then(() => running = false); }
+    let pk = 0; for (let i = 0; i < raw.length; i += 8) pk = Math.max(pk, Math.abs(raw[i]));
+    $('level').style.transform = `scale(${0.6 + Math.min(1, pk * 3) * 0.55})`;
+  };
+  $('recWrap').classList.add('recording'); $('rec').textContent = 'STOP';
+  status('Hum now… the white line is your voice');
+  const tick = () => {
+    if (!rec) return;
+    const s = (performance.now() - rec.t0) / 1000;
+    $('timer').textContent = `${s.toFixed(1)} s / ${MAX_SEC} s`;
+    drawView();
+    if (s >= MAX_SEC) stopRec(); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function stopRec() {
+  const r = rec; rec = null;
+  r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
+  $('recWrap').classList.remove('recording'); $('rec').textContent = 'HUM';
+  $('timer').textContent = 'press to start · max 20 s';
+  humSR = r.ctx.sampleRate; r.ctx.close();
+  const n = r.raw.reduce((a, c) => a + c.length, 0); humAudio = new Float32Array(n);
+  let o = 0; for (const c of r.raw) { humAudio.set(c, o); o += c.length; }
+  humSec = n / humSR;
+  if (humSec < 1) { status('Too short, hum for at least a few seconds.', 'err'); return; }
+  await makeBand();
+}
+
+// ------------------------------------------------------------ upload
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (playing) stopPlay();
+  try {
+    status('Listening<span class="dots"></span>');
+    const buf = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await f.arrayBuffer());
+    const ctx = new OfflineAudioContext(1, Math.ceil(buf.duration * GB.CREPE_SR), GB.CREPE_SR);
+    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start();
+    const x16 = (await ctx.startRendering()).getChannelData(0);
+    humAudio = buf.getChannelData(0).slice(); humSR = buf.sampleRate; humSec = buf.duration;
+    notes = []; view.frames = []; view.dur = Math.max(MAX_SEC, humSec); view.playhead = -1;
+    listener = new GB.Listener((k, fq, c) => view.frames.push([k, fq, c]));
+    listener.push(x16);
+    const draw = setInterval(() => { drawView(); status(`Listening ${Math.round(100 * listener.done / (1 + listener.len / 160))}%`); }, 200);
+    await listener.process();
+    clearInterval(draw);
+    await makeBand();
+  } catch (err) { status('Could not read that file: ' + err.message, 'err'); }
+};
+
+// ------------------------------------------------------------ hum -> band
+$('key').onchange = () => { if (listener && humAudio) makeBand(); };   // instant: no need to hum again
+
+async function makeBand() {
+  if (playing) stopPlay();
+  $('rec').disabled = true;
+  status('Finishing<span class="dots"></span>');
+  try {
+    await listener.process(true);                         // only the last few frames are left
+    const lines = [];
+    const res = GB.findNotes(listener, { key: $('key').value, log: m => lines.push(m) });
+    notes = res.notes;
+    if (!notes.length) { drawView(); status('No melody heard. Hum a bit louder, closer to the mic.', 'err'); return; }
+    const t = performance.now();
+    const [sa, pa] = await Promise.all([GB.renderSaung(notes, humSec), GB.renderPattala(notes)]);
+    tracks.saung.data = sa; tracks.pattala.data = pa;
+    tracks.hum.data = humSR === GB.SR ? humAudio : await resample(humAudio, humSR, GB.SR);
+    view.dur = Math.max(4, Math.min(view.dur, humSec + 0.5));   // zoom the view to the hum
+    drawView(); buildMixer();
+    status(`${notes.length} notes${res.key ? ' · key ' + res.key : ''} · ready in ${Math.round(performance.now() - t)} ms ✦`);
+    play();
+  } catch (e) { console.error(e); status('Something went wrong: ' + e.message, 'err'); }
+  finally { $('rec').disabled = false; }
+}
+
+async function resample(x, from, to) {
+  const ctx = new OfflineAudioContext(1, Math.ceil(x.length * to / from), to);
+  const b = ctx.createBuffer(1, x.length, from); b.copyToChannel(x, 0);
+  const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start();
+  return (await ctx.startRendering()).getChannelData(0);
+}
+
+// ------------------------------------------------------------ mixer
+function buildMixer() {
+  const box = $('tracks'); box.innerHTML = '';
+  for (const [k, t] of Object.entries(tracks)) {
+    const row = document.createElement('div'); row.className = 'track' + (t.soon ? ' off' : '');
+    row.innerHTML = `<h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
+      ? `<span></span><span class="soon">coming next</span><span></span>`
+      : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
+         <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
+         <a>download</a>`);
+    if (!t.soon) {
+      const btn = row.querySelector('.mute'), sl = row.querySelector('input');
+      btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
+      sl.oninput = () => { t.vol = +sl.value; applyGains(); };
+      row.querySelector('a').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
+    }
+    box.appendChild(row);
+  }
+  $('mixer').classList.add('show');
+}
+const live = k => tracks[k].data && !tracks[k].soon;
+const weightOf = t => t.mute ? 0 : t.weight * t.vol;
+
+$('dlMix').onclick = () => save(GB.wavBlob(GB.mixTracks(Object.keys(tracks).filter(live).map(k => ({ data: tracks[k].data, weight: weightOf(tracks[k]) })))), 'ghost_band_mix.wav');
+$('dlMidi').onclick = () => notes.length && save(GB.midiBlob(notes), 'notes_heard.mid');
+function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+// ------------------------------------------------------------ playback
+let actx = null, playing = null;
+$('play').onclick = () => playing ? stopPlay() : play();
+
+function play() {
+  if (!actx) actx = new AudioContext();
+  actx.resume();
+  const master = actx.createDynamicsCompressor();          // safety limiter when sliders go up
+  master.threshold.value = -3; master.ratio.value = 12; master.connect(actx.destination);
+  const gains = {}, srcs = [], t0 = actx.currentTime + 0.05; let dur = 0;
+  // same balance as the downloaded mix: equal loudness x weights, then one overall level
+  const base = {}; let sum = 0;
+  for (const k of Object.keys(tracks).filter(live)) { base[k] = GB.rmsGain(tracks[k].data); sum += tracks[k].weight; }
+  for (const k of Object.keys(tracks).filter(live)) {
+    const t = tracks[k], b = actx.createBuffer(1, t.data.length, GB.SR); b.copyToChannel(t.data, 0);
+    const s = actx.createBufferSource(); s.buffer = b;
+    const g = actx.createGain(); s.connect(g).connect(master); s.start(t0);
+    gains[k] = g; srcs.push(s); dur = Math.max(dur, b.duration);
+  }
+  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0, dur, master };
+  applyGains();
+  $('play').textContent = '■';
+  const tick = () => {
+    if (!playing) return;
+    const p = actx.currentTime - playing.t0;
+    if (p >= playing.dur) { stopPlay(); return; }
+    view.playhead = Math.max(0, p); drawView();
+    $('ptime').textContent = `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, '0')}`;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+function applyGains() {
+  if (!playing) return;
+  for (const [k, g] of Object.entries(playing.gains))
+    g.gain.setTargetAtTime(weightOf(tracks[k]) * playing.base[k] * playing.norm, actx.currentTime, 0.02);
+}
+function stopPlay() {
+  if (!playing) return;
+  playing.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
+  playing.master.disconnect(); playing = null;
+  view.playhead = -1; drawView(); $('play').textContent = '▶'; $('ptime').textContent = '0:00';
+}
+addEventListener('resize', drawView);
+drawView();
