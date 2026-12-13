@@ -173,12 +173,12 @@ function buildMixer() {
       ? `<span></span><span class="soon">coming next</span><span></span>`
       : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
          <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
-         <a>download</a>`);
+         <button class="dlbtn" title="Download this instrument"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> .wav</button>`);
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
       btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
       sl.oninput = () => { t.vol = +sl.value; applyGains(); };
-      row.querySelector('a').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
+      row.querySelector('.dlbtn').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
     }
     box.appendChild(row);
   }
