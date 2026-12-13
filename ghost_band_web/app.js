@@ -1,5 +1,5 @@
 /* The Ghost Band - page logic: record, live pitch view, instant band, mixer. */
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id) || document.createElement('div');   // a missing element (old cached page) can't crash the app
 const MAX_SEC = 20;
 const status = (msg, cls = '') => { $('status').className = cls; $('status').innerHTML = msg; };
 
