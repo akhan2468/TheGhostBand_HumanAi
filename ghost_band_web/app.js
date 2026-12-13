@@ -86,7 +86,7 @@ async function startRec() {
     let pk = 0; for (let i = 0; i < raw.length; i += 8) pk = Math.max(pk, Math.abs(raw[i]));
     $('level').style.transform = `scale(${0.6 + Math.min(1, pk * 3) * 0.55})`;
   };
-  $('recWrap').classList.add('recording'); $('recLabel').textContent = 'TAP AGAIN TO STOP';
+  $('recWrap').classList.add('recording'); $('rec').textContent = 'STOP';
   status('Hum now… the white line is your voice');
   const tick = () => {
     if (!rec) return;
@@ -101,8 +101,8 @@ async function startRec() {
 async function stopRec() {
   const r = rec; rec = null;
   r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop());
-  $('recWrap').classList.remove('recording'); $('recLabel').textContent = 'TAP THE MIC TO HUM';
-  $('timer').textContent = 'max 20 s';
+  $('recWrap').classList.remove('recording'); $('rec').textContent = 'HUM';
+  $('timer').textContent = 'press to start · max 20 s';
   humSR = r.ctx.sampleRate; r.ctx.close();
   const n = r.raw.reduce((a, c) => a + c.length, 0); humAudio = new Float32Array(n);
   let o = 0; for (const c of r.raw) { humAudio.set(c, o); o += c.length; }
@@ -173,12 +173,12 @@ function buildMixer() {
       ? `<span></span><span class="soon">coming next</span><span></span>`
       : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
          <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
-         <button class="dlbtn" title="Download this instrument"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> .wav</button>`);
+         <a>download</a>`);
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
       btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
       sl.oninput = () => { t.vol = +sl.value; applyGains(); };
-      row.querySelector('.dlbtn').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
+      row.querySelector('a').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
     }
     box.appendChild(row);
   }
