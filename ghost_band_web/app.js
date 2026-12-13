@@ -76,8 +76,10 @@ async function startRec() {
     rec.raw.push(new Float32Array(raw));
     // stream-resample to 16 kHz (linear) and hand to CREPE
     const out = []; let t = rec.pos;
-    while (t <= flt.length - 1) { const i = Math.floor(t), fr = t - i, a = i < 0 ? rec.prev : flt[i];
-      out.push(a + (flt[i + 1 >= 0 ? i + 1 : 0] - a) * fr); t += ratio; }
+    const N = flt.length;
+    while (t <= N - 1) { const i = Math.floor(t), fr = t - i, a = i < 0 ? rec.prev : flt[i];
+      const b = i + 1 < N ? flt[i + 1] : a;               // last sample of the chunk: nothing after it yet
+      out.push(a + (b - a) * fr); t += ratio; }
     rec.pos = t - flt.length; rec.prev = flt[flt.length - 1];
     listener.push(Float32Array.from(out));
     if (!running) { running = true; listener.process().then(() => running = false); }

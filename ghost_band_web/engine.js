@@ -51,7 +51,8 @@ const GB = (() => {
       this.f0 = []; this.conf = []; this.onFrame = onFrame; this.busy = null; }
     push(x) {
       if (this.len + x.length > this.buf.length) { const b = new Float32Array((this.len + x.length) * 2); b.set(this.buf.subarray(0, this.len)); this.buf = b; }
-      this.buf.set(x, this.len); this.len += x.length;
+      for (let i = 0; i < x.length; i++) this.buf[this.len + i] = Number.isFinite(x[i]) ? x[i] : 0;   // never let a bad value in
+      this.len += x.length;
     }
     async process(final = false) {
       while (this.busy) await this.busy;
