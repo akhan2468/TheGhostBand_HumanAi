@@ -76,41 +76,37 @@
   #status { margin:12px 0 0; min-height:22px; color:var(--dim); text-align:center; font-size:14px; }
   #status.err { color:var(--orange); }
 
-  /* ---------- two columns: band (left) + animation stage (right) ---------- */
-  .stage-row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:22px; margin-top:18px; align-items:stretch; }
-  .panel { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
-  .panel h2 { margin:0 0 14px; font-size:13px; font-weight:600; letter-spacing:.18em; text-transform:uppercase; color:var(--golden); }
-  #mixEmpty { color:var(--dim); font-size:14px; line-height:1.6; padding:26px 6px; text-align:center; }
-  #mixer { display:none; }
-  #mixer.show { display:block; animation:rise .4s ease both; }
-  .transport { display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
-  #play { width:50px; height:50px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:17px;
+  /* ---------- the band: one row per instrument = controls (left) + its animation (right) ---------- */
+  .transport { display:flex; align-items:center; gap:14px; margin:26px 0 8px; flex-wrap:wrap; }
+  .transport.off { opacity:.35; pointer-events:none; }
+  #play { width:50px; height:50px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:17px; flex:none;
           background:radial-gradient(circle at 35% 30%, var(--amber), var(--golden) 55%, var(--orange)); box-shadow:0 0 22px rgba(255,180,92,.35); }
-  #ptime { color:var(--dim); font-variant-numeric:tabular-nums; font-size:14px; }
-  .transport .spacer { flex:1; }
-  .track { display:grid; grid-template-columns:118px 48px 1fr auto; gap:12px; align-items:center;
-           background:rgba(26,13,6,.45); border:1px solid var(--line); border-radius:12px; padding:11px 14px; margin-bottom:8px; }
-  .track.off { opacity:.45; }
-  .track h3 { margin:0; font-size:15px; font-weight:500; color:var(--text); }
-  .track h3 small { display:block; color:var(--dim); font-size:12px; font-weight:400; margin-top:2px; }
-  .mute { width:48px; height:30px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; }
+  .tl { flex:1; min-width:200px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums; }
+  #seek { flex:1; }
+  .dls { display:flex; gap:10px; }
+  input[type=range] { width:100%; accent-color:var(--orange); cursor:pointer; }
+  .rows { margin-top:6px; }
+  .row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.25fr); gap:28px; align-items:center;
+         padding:18px 0; border-top:1px solid rgba(255,180,92,.10); }
+  .row.disabled .ctl { opacity:.4; pointer-events:none; }
+  .ctl { display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; }
+  .ctl h3 { grid-column:1/-1; margin:0; font-size:18px; font-weight:500; color:var(--text); letter-spacing:.02em; }
+  .ctl h3 small { color:var(--dim); font-size:13px; font-weight:400; margin-left:8px; }
+  .ctl .line { grid-column:1/-1; display:flex; align-items:center; gap:12px; }
+  .mute { width:52px; height:30px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; font-size:12px; flex:none; }
   .mute.on { background:var(--golden); color:var(--espresso); border-color:var(--golden); }
-  input[type=range] { width:100%; accent-color:var(--orange); }
-  .soon { color:var(--dim); font-size:12px; }
-  .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; cursor:pointer;
+  .soon { color:var(--dim); font-size:13px; grid-column:1/-1; }
+  .anim { position:relative; height:190px; }
+  .anim canvas { width:100%; height:100%; display:block; }
+  .anim .note { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,217,163,.28); font-size:13px; letter-spacing:.12em; text-transform:uppercase; }
+  .row.small .anim { height:60px; }
+  .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; cursor:pointer; flex:none;
            border:1px solid var(--golden); background:transparent; color:var(--golden); font:inherit; font-size:13px; font-weight:500; white-space:nowrap; }
   .dlbtn:hover { background:var(--golden); color:var(--espresso); }
   .dlbtn.main { background:var(--orange); border-color:var(--orange); color:var(--espresso); box-shadow:0 0 18px var(--glow); }
   .dlbtn.main:hover { background:var(--golden); border-color:var(--golden); }
   .dlbtn svg { width:14px; height:14px; }
-
-  /* right side: space for the Unity animation */
-  #stage { position:relative; min-height:340px; display:flex; flex-direction:column; }
-  .stage-box { flex:1; border:1px dashed rgba(255,180,92,.28); border-radius:12px; display:grid; place-items:center; text-align:center;
-               color:var(--dim); font-size:14px; line-height:1.6;
-               background:radial-gradient(ellipse at 50% 100%, rgba(242,139,44,.14), transparent 65%); }
-  .stage-box b { color:var(--golden); font-weight:500; }
-  @keyframes rise { from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
+  #cv { cursor:pointer; }
 
   /* loading pill (does not block - you can hum while it loads) */
   #loading { position:fixed; top:14px; right:14px; z-index:9; background:rgba(26,13,6,.85); border:1px solid var(--line);
@@ -120,12 +116,11 @@
   .bar { width:80px; height:4px; background:rgba(255,180,92,.15); border-radius:2px; overflow:hidden; }
   .bar div { height:100%; width:0; background:var(--orange); transition:width .2s; }
 
-  @media (max-width:860px) { .stage-row { grid-template-columns:1fr; } #stage { min-height:240px; } }
+  @media (max-width:760px) { .row { grid-template-columns:1fr; gap:10px; } .anim { height:150px; } .row.small .anim { display:none; } }
   @media (max-width:560px) {
     body { padding:26px 12px 60px; } h1 { font-size:24px; }
     .hero { flex-direction:column; gap:16px; } .side { align-items:center; }
-    .track { grid-template-columns:1fr 48px; } .track input[type=range] { grid-column:1/-1; }
-    .track .dlbtn, .track .soon { grid-column:1/-1; justify-self:start; }
+    .dls { width:100%; justify-content:flex-end; }
   }
 </style>
 </head>
@@ -152,9 +147,9 @@
       </div>
       <div class="side">
         <span id="timer">max 20 s</span>
-        <label>Key&nbsp;
+        <label>Play in&nbsp;
           <select id="key">
-            <option value="auto">auto</option><option value="none">off</option>
+            <option value="auto">as hummed</option><option value="none">no snapping</option>
             <option>C</option><option>Db</option><option>D</option><option>Eb</option><option>E</option><option>F</option>
             <option>Gb</option><option>G</option><option>Ab</option><option>A</option><option>Bb</option><option>B</option>
           </select></label>
@@ -165,33 +160,23 @@
     <div class="view"><canvas id="cv"></canvas></div>
     <div id="status"></div>
 
-    <div class="stage-row">
-      <!-- LEFT: the band (player + mixer + downloads) -->
-      <section class="panel">
-        <h2>Your band</h2>
-        <div id="mixEmpty">Tap the mic and hum a melody.<br>Your Saung Gauk, Pattala and Hne will appear here.</div>
-        <div id="mixer">
-          <div class="transport">
-            <button id="play" title="Play / stop">▶</button>
-            <span id="ptime">0:00</span>
-            <span class="spacer"></span>
-            <button class="dlbtn" id="dlMidi" title="The notes it heard - open in MuseScore"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Notes (.mid)</button>
-            <button class="dlbtn main" id="dlMix" title="Everything that is ON, mixed together"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Download mix</button>
-          </div>
-          <div id="tracks"></div>
-        </div>
-      </section>
-
-      <!-- RIGHT: animation stage (Unity animation goes here later) -->
-      <section class="panel" id="stage">
-        <h2>Stage</h2>
-        <div class="stage-box" id="stageBox"><div><b>Animation stage</b><br>the ghost musicians will play here</div></div>
-      </section>
+    <!-- player + timeline -->
+    <div class="transport off" id="transport">
+      <button id="play" title="Play / pause">▶</button>
+      <div class="tl"><span id="ptime">0:00</span><input type="range" id="seek" min="0" max="1" step="0.01" value="0" title="Drag to jump"><span id="pdur">0:00</span></div>
+      <div class="dls">
+        <button class="dlbtn" id="dlMidi" title="The notes it heard - open in MuseScore"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Notes (.mid)</button>
+        <button class="dlbtn main" id="dlMix" title="Everything that is ON, mixed together"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Download mix</button>
+      </div>
     </div>
+
+    <!-- one row per instrument: controls left, its animation right -->
+    <div class="rows" id="rows"></div>
   </div>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
-<script src="engine.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="engine.js?v=4"></script>
+<script src="anim.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

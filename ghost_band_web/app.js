@@ -87,7 +87,7 @@ async function startRec() {
   rec = { ctx, stream, proc, raw: [], pos: 0, prev: 0, t0: performance.now() };
   listener = new GB.Listener((k, f, c) => view.frames.push([k, f, c]));
   notes = []; view.frames = []; view.dur = MAX_SEC; view.playhead = -1;
-  $('mixer').classList.remove('show');
+  if (playing) stopPlay(); setBandReady(false);
   let running = false;
   proc.onaudioprocess = e => {
     if (!rec) return;
@@ -155,6 +155,7 @@ $('file').onchange = async e => {
 
 // ------------------------------------------------------------ hum -> band
 $('key').onchange = () => { if (listener && humAudio) makeBand(); };   // instant: no need to hum again
+const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 async function makeBand() {
   if (playing) stopPlay();
@@ -163,19 +164,26 @@ async function makeBand() {
   try {
     if (!(await ready.then(() => true, () => false))) { status('The instruments could not load. Check the internet and reload.', 'err'); return; }
     await listener.process(true);                         // only the last few frames are left
-    const lines = [];
-    const res = GB.findNotes(listener, { key: $('key').value, log: m => lines.push(m) });
+    const want = $('key').value;
+    // tidy the hum in its own key; a chosen key = move the whole melody there
+    const res = GB.findNotes(listener, { key: want === 'none' ? 'none' : 'auto' });
     notes = res.notes;
     if (!notes.length) { drawView(); status('No melody heard. Hum a bit louder, closer to the mic.', 'err'); return; }
+    let keyMsg = res.key ? `hummed in ${res.key}` : 'no snapping';
+    if (want !== 'auto' && want !== 'none' && res.key) {
+      let sh = (NAMES.indexOf(want) - NAMES.indexOf(res.key) + 12) % 12; if (sh > 6) sh -= 12;   // nearest way up or down
+      notes = notes.map(e => ({ ...e, n: e.n + sh }));
+      keyMsg = `hummed in ${res.key} → playing in ${want} (${sh >= 0 ? '+' : ''}${sh})`;
+    }
     const t = performance.now();
     const [sa, pa] = await Promise.all([GB.renderSaung(notes, humSec), GB.renderPattala(notes)]);
     tracks.saung.data = sa; tracks.pattala.data = pa;
     tracks.hum.data = humSR === GB.SR ? humAudio : await resample(humAudio, humSR, GB.SR);
     view.dur = Math.max(4, Math.min(view.dur, humSec + 0.5));   // zoom the view to the hum
-    drawView(); buildMixer();
-    status(`${notes.length} notes${res.key ? ' · key ' + res.key : ''} · ready in ${Math.round(performance.now() - t)} ms ✦`);
-    if (actx && actx.state === 'running') play();
-    else status(`${notes.length} notes · ready ✦ — tap ▶ to listen`);
+    pos = 0; drawView(); setBandReady(true);
+    status(`${notes.length} notes · ${keyMsg} · ready in ${Math.round(performance.now() - t)} ms ✦`);
+    if (actx && actx.state === 'running') play(0);
+    else status(`${notes.length} notes · ${keyMsg} — tap ▶ to listen`);
   } catch (e) { console.error(e); status('Something went wrong: ' + e.message, 'err'); }
   finally { $('rec').disabled = false; }
 }
@@ -187,64 +195,93 @@ async function resample(x, from, to) {
   return (await ctx.startRendering()).getChannelData(0);
 }
 
-// ------------------------------------------------------------ mixer
-function buildMixer() {
-  const box = $('tracks'); box.innerHTML = '';
+// ------------------------------------------------------------ instrument rows: controls (left) + animation (right)
+const DL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg>';
+function buildRows() {
+  const box = $('rows'); box.innerHTML = '';
   for (const [k, t] of Object.entries(tracks)) {
-    const row = document.createElement('div'); row.className = 'track' + (t.soon ? ' off' : '');
-    row.innerHTML = `<h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
-      ? `<span></span><span class="soon">coming next</span><span></span>`
-      : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
-         <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
-         <button class="dlbtn" title="Download this instrument"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> .wav</button>`);
+    const row = document.createElement('div'); row.className = 'row disabled' + (k === 'hum' ? ' small' : ''); row.id = 'row-' + k;
+    row.innerHTML = `<div class="ctl"><h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
+      ? `<span class="soon">coming next</span>`
+      : `<div class="line"><button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
+           <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
+           <button class="dlbtn" title="Download this instrument">${DL} .wav</button></div>`) +
+      `</div><div class="anim" id="anim-${k}">${k === 'saung' || k === 'hum' ? '' : '<span class="note">animation coming</span>'}</div>`;
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
       btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
       sl.oninput = () => { t.vol = +sl.value; applyGains(); };
-      row.querySelector('.dlbtn').onclick = () => save(GB.wavBlob(t.data), `${k}.wav`);
+      row.querySelector('.dlbtn').onclick = () => t.data && save(GB.wavBlob(t.data), `${k}.wav`);
     }
     box.appendChild(row);
   }
-  $('mixer').classList.add('show'); $('mixEmpty').style.display = 'none';
+  if (typeof GBAnim !== 'undefined') GBAnim.mount('saung', $('anim-saung'));
+}
+function setBandReady(on) {
+  $('transport').classList.toggle('off', !on);
+  for (const k of Object.keys(tracks)) $('row-' + k).classList.toggle('disabled', !on || !!tracks[k].soon);
+  if (on) { $('seek').max = bandDur().toFixed(2); $('pdur').textContent = fmt(bandDur()); setPos(0); }
 }
 const live = k => tracks[k].data && !tracks[k].soon;
 const weightOf = t => t.mute ? 0 : t.weight * t.vol;
+const bandDur = () => Math.max(0, ...Object.keys(tracks).filter(live).map(k => tracks[k].data.length / GB.SR));
+const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 $('dlMix').onclick = () => save(GB.wavBlob(GB.mixTracks(Object.keys(tracks).filter(live).map(k => ({ data: tracks[k].data, weight: weightOf(tracks[k]) })))), 'ghost_band_mix.wav');
 $('dlMidi').onclick = () => notes.length && save(GB.midiBlob(notes), 'notes_heard.mid');
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
-// ------------------------------------------------------------ playback
-$('play').onclick = () => playing ? stopPlay() : play();
+// ------------------------------------------------------------ playback with a timeline (play / pause / jump)
+let pos = 0;                                   // where the music is (seconds) when paused
+function setPos(p) {
+  pos = Math.max(0, Math.min(p, bandDur()));
+  $('seek').value = pos; $('ptime').textContent = fmt(pos);
+  view.playhead = pos; drawView();
+}
+$('play').onclick = () => playing ? pause() : play(pos >= bandDur() - 0.05 ? 0 : pos);
+$('seek').oninput = () => jump(+$('seek').value);
+// click / drag on the pitch view to jump there
+let dragging = false;
+const cvTime = e => { const r = $('cv').getBoundingClientRect(); return (e.clientX - r.left) / r.width * view.dur; };
+$('cv').addEventListener('pointerdown', e => { if (!notes.length || rec) return; dragging = true; jump(cvTime(e)); });
+addEventListener('pointermove', e => { if (dragging) jump(cvTime(e)); });
+addEventListener('pointerup', () => dragging = false);
+function jump(p) { if (!notes.length) return; if (playing) play(p); else setPos(p); }
 
-function play() {
+function play(from = 0) {
   unlockAudio();
+  if (playing) stopSources();
   const master = actx.createDynamicsCompressor();          // safety limiter when sliders go up
   master.threshold.value = -3; master.ratio.value = 12; master.connect(actx.destination);
-  const gains = {}, srcs = [], t0 = actx.currentTime + 0.05; let dur = 0;
-  // same balance as the downloaded mix: equal loudness x weights, then one overall level
-  const base = {}; let sum = 0;
+  const gains = {}, srcs = [], t0 = actx.currentTime + 0.05;
+  const base = {}; let sum = 0;                            // same balance as the downloaded mix
   for (const k of Object.keys(tracks).filter(live)) { base[k] = GB.rmsGain(tracks[k].data); sum += tracks[k].weight; }
   for (const k of Object.keys(tracks).filter(live)) {
     const t = tracks[k], b = actx.createBuffer(1, t.data.length, GB.SR); b.copyToChannel(t.data, 0);
+    if (from >= b.duration) continue;
     const s = actx.createBufferSource(); s.buffer = b;
-    const g = actx.createGain(); s.connect(g).connect(master); s.start(t0);
-    gains[k] = g; srcs.push(s); dur = Math.max(dur, b.duration);
+    const g = actx.createGain(); s.connect(g).connect(master); s.start(t0, from);
+    gains[k] = g; srcs.push(s);
   }
-  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0, dur, master, next: 0 };
+  let next = 0; while (next < notes.length && notes[next].s < from) next++;
+  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0: t0 - from, dur: bandDur(), master, next };
   applyGains();
-  $('play').textContent = '■';
+  $('play').textContent = '❚❚';
+  const lo = Math.min(...notes.map(e => e.n)), hi = Math.max(...notes.map(e => e.n));
+  const pk = Math.max(...notes.map(e => e.db));
+  const me = playing;
   const tick = () => {
-    if (!playing) return;
-    const p = actx.currentTime - playing.t0;
-    if (p >= playing.dur) { stopPlay(); return; }
-    view.playhead = Math.max(0, p); drawView();
-    while (playing.next < notes.length && notes[playing.next].s <= p) {       // tell the stage: a note starts now
-      const e = notes[playing.next++];
-      dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e,
+    if (playing !== me) return;
+    const p = actx.currentTime - me.t0;
+    if (p >= me.dur) { pause(); setPos(0); return; }
+    if (!dragging) { pos = Math.max(0, p); $('seek').value = pos; }
+    $('ptime').textContent = fmt(Math.max(0, p)); view.playhead = Math.max(0, p); drawView();
+    while (me.next < notes.length && notes[me.next].s <= p) {       // tell the animations: a note starts now
+      const e = notes[me.next++];
+      dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e, range: [lo, hi],
+        strength: Math.min(1, 10 ** ((e.db - pk) / 40)),
         instruments: Object.keys(tracks).filter(k => k !== 'hum' && live(k) && !tracks[k].mute) } }));
     }
-    $('ptime').textContent = `${Math.floor(p / 60)}:${String(Math.floor(p % 60)).padStart(2, '0')}`;
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -254,11 +291,16 @@ function applyGains() {
   for (const [k, g] of Object.entries(playing.gains))
     g.gain.setTargetAtTime(weightOf(tracks[k]) * playing.base[k] * playing.norm, actx.currentTime, 0.02);
 }
-function stopPlay() {
-  if (!playing) return;
+function stopSources() {
   playing.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
   playing.master.disconnect(); playing = null;
-  view.playhead = -1; drawView(); $('play').textContent = '▶'; $('ptime').textContent = '0:00';
 }
+function pause() {
+  if (!playing) return;
+  const p = actx.currentTime - playing.t0; stopSources();
+  setPos(p); $('play').textContent = '▶';
+}
+const stopPlay = pause;
 addEventListener('resize', drawView);
+buildRows();
 drawView();
