@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='7' fill='%23d9a441'/></svg>">
 <style>
   :root { --bg:#0d0f14; --card:#161a22; --line:#262c38; --text:#e8e6e1; --dim:#8a8f99;
-          --gold:#d9a441; --red:#c8553d; --glow:rgba(217,164,65,.35); }
+          --gold:#d9a441; --red:#c8553d; --glow:rgba(217,164,65,.35); --micglow:rgba(150,70,255,.30); }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% 0%, #1b1f2a 0%, var(--bg) 60%);
          color:var(--text); font-family:"Segoe UI", system-ui, sans-serif;
@@ -19,16 +19,19 @@
 
   /* record */
   .rec-row { display:flex; align-items:center; gap:28px; }
-  .rec-wrap { position:relative; width:150px; height:150px; display:grid; place-items:center; flex:none; }
+  .rec-wrap { position:relative; width:170px; height:170px; display:grid; place-items:center; flex:none; }
   .ring { position:absolute; inset:0; border-radius:50%; border:2px solid var(--line); }
-  .level { position:absolute; inset:0; border-radius:50%; background:var(--glow); transform:scale(.6); transition:transform .08s linear; opacity:0; }
+  .level { position:absolute; inset:0; border-radius:50%; background:var(--micglow); transform:scale(.6); transition:transform .08s linear; opacity:0; }
   .recording .level { opacity:1; }
-  #rec { position:relative; width:104px; height:104px; border-radius:50%; border:none; cursor:pointer;
-         background:var(--gold); color:#1a1406; font-size:15px; font-weight:600; letter-spacing:.08em;
-         box-shadow:0 0 40px var(--glow); transition:background .2s, transform .1s; }
-  #rec:hover { transform:scale(1.03); }
-  #rec:disabled { background:var(--line); color:var(--dim); box-shadow:none; cursor:default; transform:none; }
-  .recording #rec { background:var(--red); box-shadow:0 0 40px rgba(200,85,61,.5); }
+  #rec { position:relative; width:128px; height:128px; border:none; padding:0; cursor:pointer; background:none;
+         transition:transform .15s, filter .2s; filter:drop-shadow(0 0 18px rgba(160,90,255,.45)); }
+  #rec img { width:100%; height:100%; display:block; pointer-events:none; }
+  #rec:hover { transform:scale(1.05); }
+  #rec:disabled { opacity:.35; cursor:default; transform:none; }
+  .recording #rec { filter:drop-shadow(0 0 26px rgba(200,85,61,.9)) brightness(1.25); animation:pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform:scale(1.07); } }
+  .level { background:rgba(150,80,255,.28); }
+  #recLabel { font-size:13px; letter-spacing:.12em; color:var(--text); }
   .side { display:flex; flex-direction:column; gap:10px; color:var(--dim); font-size:14px; min-width:170px; }
   #timer { font-variant-numeric:tabular-nums; }
   select, .btn { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:14px; }
@@ -60,8 +63,12 @@
   .mute { width:44px; height:30px; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; }
   .mute.on { background:var(--gold); color:#1a1406; border-color:var(--gold); }
   input[type=range] { width:100%; accent-color:var(--gold); }
-  .track a, .dl { color:var(--gold); text-decoration:none; font-size:13px; cursor:pointer; }
-  .track a:hover, .dl:hover { text-decoration:underline; }
+  .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; cursor:pointer;
+           border:1px solid var(--gold); background:transparent; color:var(--gold); font:inherit; font-size:13px; font-weight:500; white-space:nowrap; }
+  .dlbtn:hover { background:var(--gold); color:#1a1406; }
+  .dlbtn.main { background:var(--gold); color:#1a1406; box-shadow:0 0 18px var(--glow); }
+  .dlbtn.main:hover { filter:brightness(1.1); }
+  .dlbtn svg { width:14px; height:14px; }
   .soon { color:var(--dim); font-size:12px; }
   @keyframes rise { from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
 
@@ -71,7 +78,7 @@
   .bar div { height:100%; width:0; background:var(--gold); transition:width .2s; }
   @media (max-width:560px) {
     .rec-row { flex-direction:column; gap:14px; } .side { align-items:center; }
-    .track { grid-template-columns:1fr 44px; } .track input[type=range] { grid-column:1/-1; } .track a, .track .soon { grid-column:1/-1; }
+    .track { grid-template-columns:1fr 44px; } .track input[type=range] { grid-column:1/-1; } .track .dlbtn, .track .soon { grid-column:1/-1; justify-self:start; } .transport { flex-wrap:wrap; }
   }
 </style>
 </head>
@@ -83,9 +90,10 @@
 
   <main>
     <div class="rec-row">
-      <div class="rec-wrap" id="recWrap"><div class="level" id="level"></div><div class="ring"></div><button id="rec">HUM</button></div>
+      <div class="rec-wrap" id="recWrap"><div class="level" id="level"></div><div class="ring"></div><button id="rec" title="Hum"><img src="mic.png" alt="Hum"></button></div>
       <div class="side">
-        <span id="timer">press to start · max 20 s</span>
+        <span id="recLabel">TAP THE MIC TO HUM</span>
+        <span id="timer">max 20 s</span>
         <label>Key&nbsp;
           <select id="key">
             <option value="auto">auto</option><option value="none">off</option>
@@ -104,8 +112,8 @@
         <button id="play" title="Play / stop">▶</button>
         <span id="ptime">0:00</span>
         <span class="spacer"></span>
-        <a class="dl" id="dlMix">download mix (.wav)</a>
-        <a class="dl" id="dlMidi">notes (.mid)</a>
+        <button class="dlbtn" id="dlMidi" title="The notes it heard - open in MuseScore"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Notes (.mid)</button>
+        <button class="dlbtn main" id="dlMix" title="Everything that is ON, mixed together"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Download mix (.wav)</button>
       </div>
       <div id="tracks"></div>
     </div>
