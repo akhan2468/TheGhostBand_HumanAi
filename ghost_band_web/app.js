@@ -9,7 +9,7 @@ let rec = null;                    // recording session
 const tracks = {                   // the band (GarageBand-style rows)
   saung:   { title: 'Saung Gauk', sub: 'harp',             weight: 1.0, vol: 1, mute: false, data: null },
   pattala: { title: 'Pattala',    sub: 'bamboo xylophone', weight: 0.8, vol: 1, mute: false, data: null },
-  hne:     { title: 'Hne',        sub: 'oboe',             weight: 0.7, vol: 1, mute: false, data: null, soon: true },
+  hne:     { title: 'Hne',        sub: 'oboe (AI model)',  weight: 0.7, vol: 1, mute: false, data: null },
   hum:     { title: 'Your hum',   sub: 'original',         weight: 0.6, vol: 1, mute: true,  data: null },
 };
 
@@ -25,6 +25,9 @@ const ready = (async () => {
     throw e;
   }
 })();
+
+// Hne: our trained DDSP model (17 MB) loads after the rest, so it never blocks humming
+const hneReady = ready.then(() => GB.loadHne('hne/')).catch(e => { console.error('Hne could not load', e); return false; });
 
 // ------------------------------------------------------------ pitch view (live line + note bars)
 const view = { frames: [], dur: MAX_SEC, playhead: -1 };
@@ -170,14 +173,19 @@ async function makeBand() {
     notes = res.notes;
     if (!notes.length) { drawView(); status('No melody heard. Hum a bit louder, closer to the mic.', 'err'); return; }
     let keyMsg = res.key ? `hummed in ${res.key}` : 'no snapping';
+    let sh = 0;                                           // key move (semitones), 0 = as hummed
     if (want !== 'auto' && want !== 'none' && res.key) {
-      let sh = (NAMES.indexOf(want) - NAMES.indexOf(res.key) + 12) % 12; if (sh > 6) sh -= 12;   // nearest way up or down
+      sh = (NAMES.indexOf(want) - NAMES.indexOf(res.key) + 12) % 12; if (sh > 6) sh -= 12;   // nearest way up or down
       notes = notes.map(e => ({ ...e, n: e.n + sh }));
       keyMsg = `hummed in ${res.key} → playing in ${want} (${sh >= 0 ? '+' : ''}${sh})`;
     }
     const t = performance.now();
     const [sa, pa] = await Promise.all([GB.renderSaung(notes, humSec), GB.renderPattala(notes)]);
     tracks.saung.data = sa; tracks.pattala.data = pa;
+    // Hne follows the hum itself (its slides and vibrato), centred on the same notes the band plays
+    if (!tracks.hne.loaded) status('Loading the Hne model<span class="dots"></span>');
+    tracks.hne.loaded = await hneReady;
+    tracks.hne.data = tracks.hne.loaded ? await GB.renderHne(listener, humSec, notes) : null;
     tracks.hum.data = humSR === GB.SR ? humAudio : await resample(humAudio, humSR, GB.SR);
     view.dur = Math.max(4, Math.min(view.dur, humSec + 0.5));   // zoom the view to the hum
     pos = 0; drawView(); setBandReady(true);
@@ -219,7 +227,7 @@ function buildRows() {
 }
 function setBandReady(on) {
   $('transport').classList.toggle('off', !on);
-  for (const k of Object.keys(tracks)) $('row-' + k).classList.toggle('disabled', !on || !!tracks[k].soon);
+  for (const k of Object.keys(tracks)) $('row-' + k).classList.toggle('disabled', !on || !!tracks[k].soon || !tracks[k].data);
   if (on) { $('seek').max = bandDur().toFixed(2); $('pdur').textContent = fmt(bandDur()); setPos(0); }
 }
 const live = k => tracks[k].data && !tracks[k].soon;

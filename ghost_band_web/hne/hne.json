@@ -1,0 +1,17 @@
+{
+ "sr": 32000,
+ "hop": 320,
+ "n_harm": 60,
+ "n_noise": 65,
+ "train_median_midi": 77.57172393798828,
+ "train_range_midi": [
+  69.23661804199219,
+  86.04204559326172
+ ],
+ "train_loud_p95": 11.206011772155762,
+ "train_loud_min": -99.99259948730469,
+ "min_conf": 0.3,
+ "gain_db": 0.0,
+ "noise_db": 0.0,
+ "reverb_samples": 32000
+}
