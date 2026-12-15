@@ -6,6 +6,7 @@
    Saung Gauk: Han's Unity art (anim/saung/body.png, strings.png, front.png) with the Unity shaders
      ported to WebGL - each note plucks the string for its pitch, tassels sway while the band plays.
      Fallbacks: frames from anim/saung/manifest.json, then a simple drawn saung.
+   Pattala: art in anim/pattala/ (body.png + keys.png); each note lights up the bar for its pitch.
 */
 const GBAnim = (() => {
   const players = {};
@@ -290,6 +291,67 @@ const GBAnim = (() => {
     };
   }
 
+
+  // ---------------------------------------------------------------- Pattala: art in anim/pattala/
+  // body.png = whole xylophone (709 x 709), keys.png = the 26 bars cut out side by side.
+  // Each note lights up the bar for its pitch (key 1 = longest bar, right side = lowest note).
+  const PATTALA = {
+    size: 709,
+    view: [14, 112, 694, 496],          // part of body.png that holds the instrument (x0, y0, x1, y1)
+    decay: 0.35,                        // seconds for a lit bar to fade
+    press: 1.5,                         // px a bar dips when hit
+    light: '#fff7d6', glow: 'rgba(255,170,70,0.95)', glowBlur: 14,
+    // [x in keys.png, x, y, w, h on the 709 canvas] for keys 1..26
+    keys: [[0,534,196,141,60],[143,519,207,139,61],[284,506,219,132,60],[418,489,229,131,59],[551,475,237,123,57],
+      [676,458,248,128,55],[806,441,257,126,54],[934,421,265,124,55],[1060,421,272,101,48],[1163,407,272,115,54],
+      [1280,390,278,114,56],[1396,373,286,109,55],[1507,354,291,107,56],[1616,336,299,102,52],[1720,317,301,97,51],
+      [1819,297,304,93,49],[1914,279,304,87,49],[2003,258,304,82,48],[2087,234,300,82,51],[2171,214,297,75,50],
+      [2248,198,299,68,41],[2318,176,294,67,46],[2387,153,289,63,44],[2452,134,284,59,44],[2513,111,272,57,48],
+      [2572,88,269,55,41]],
+  };
+  async function pattalaPlayer(cv) {
+    const load = f => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = 'anim/pattala/' + f; });
+    const [body, strip] = await Promise.all(['body.png', 'keys.png'].map(load));
+    const sc = body.width / PATTALA.size, S = v => v * sc, P = PATTALA.glowBlur;
+    // pre-draw every bar once: lit colour + soft glow around it
+    const bars = PATTALA.keys.map(([sx, x, y, w, h]) => {
+      const c = document.createElement('canvas'); c.width = w + 2 * P; c.height = h + 2 * P;
+      const g = c.getContext('2d');
+      g.drawImage(strip, sx, 0, w, h, P, P, w, h);
+      g.globalCompositeOperation = 'source-in'; g.fillStyle = PATTALA.light; g.fillRect(0, 0, c.width, c.height);
+      const o = document.createElement('canvas'); o.width = c.width; o.height = c.height;
+      const go = o.getContext('2d'); go.shadowColor = PATTALA.glow; go.shadowBlur = P;
+      go.drawImage(c, 0, 0); go.shadowBlur = 0; go.drawImage(c, 0, 0);
+      return { img: o, x: S(x) - P * sc, y: S(y) - P * sc, w: o.width * sc, h: o.height * sc };
+    });
+    const N = bars.length, lit = new Float32Array(N), ctx = cv.getContext('2d');
+    let last = performance.now();
+    return {
+      note(d) {   // pitch -> bar: low = long bar; a narrow melody stays in the middle of the xylophone
+        const [lo, hi] = d.range, spread = Math.min((N - 1) / Math.max(1, hi - lo), 1.5);
+        const i = Math.round((N - 1) / 2 + (d.note - (lo + hi) / 2) * spread);
+        lit[Math.max(0, Math.min(N - 1, i))] = 0.6 + 0.4 * (d.strength ?? 1);
+      },
+      setPlaying() {},
+      draw(_, W, H) {
+        const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+        const dpr = devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+        const [vx0, vy0, vx1, vy1] = PATTALA.view.map(S), k = Math.min(W / (vx1 - vx0), H / (vy1 - vy0)) * 0.95;
+        ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-(vx0 + vx1) / 2, -(vy0 + vy1) / 2);
+        ctx.drawImage(body, 0, 0);
+        let busy = false;
+        for (let i = 0; i < N; i++) {
+          if (lit[i] < 0.01) { lit[i] = 0; continue; }
+          const b = bars[i]; ctx.globalAlpha = Math.min(1, lit[i]);
+          ctx.drawImage(b.img, b.x, b.y + S(PATTALA.press) * lit[i], b.w, b.h);
+          lit[i] *= Math.exp(-dt / PATTALA.decay); busy = true;
+        }
+        ctx.globalAlpha = 1;
+        return busy;
+      },
+    };
+  }
+
   // ---------------------------------------------------------------- mount + drive
   async function mount(name, box) {
     const cv = document.createElement('canvas'); box.appendChild(cv);
@@ -301,6 +363,9 @@ const GBAnim = (() => {
     }
     if (name === 'hne') {
       try { player = await hnePlayer(cv); } catch (e) { console.warn('Hne art not available', e); cv.remove(); return; }
+    }
+    if (name === 'pattala') {
+      try { player = await pattalaPlayer(cv); } catch (e) { console.warn('Pattala art not available', e); cv.remove(); return; }
     }
     players[name] = { cv, player, dirty: true }; loop();
   }

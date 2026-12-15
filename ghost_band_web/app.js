@@ -214,7 +214,7 @@ function buildRows() {
       : `<div class="line"><button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
            <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
            <button class="dlbtn" title="Download this instrument">${DL} .wav</button></div>`) +
-      `</div><div class="anim" id="anim-${k}">${k === 'saung' || k === 'hum' || k === 'hne' ? '' : '<span class="note">animation coming</span>'}</div>`;
+      `</div><div class="anim" id="anim-${k}">${k === 'saung' || k === 'hum' || k === 'hne' || k === 'pattala' ? '' : '<span class="note">animation coming</span>'}</div>`;
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
       btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
@@ -223,7 +223,7 @@ function buildRows() {
     }
     box.appendChild(row);
   }
-  if (typeof GBAnim !== 'undefined') { GBAnim.mount('saung', $('anim-saung')); GBAnim.mount('hne', $('anim-hne')); }
+  if (typeof GBAnim !== 'undefined') { GBAnim.mount('saung', $('anim-saung')); GBAnim.mount('hne', $('anim-hne')); GBAnim.mount('pattala', $('anim-pattala')); }
 }
 function setBandReady(on) {
   $('transport').classList.toggle('off', !on);
