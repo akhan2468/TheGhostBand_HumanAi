@@ -2,6 +2,7 @@
    app.js sends a 'ghostband:note' event for every note while the band plays:
      { note: 62, start: 1.2, end: 1.7, strength: 0..1, range: [lowestNote, highestNote], instruments: ['saung', ...] }
 
+   Hne: art in anim/hne/ (pipe, bell, tassels); the bell buzzes like HneBell.cs while a Hne note plays.
    Saung Gauk: Han's Unity art (anim/saung/body.png, strings.png, front.png) with the Unity shaders
      ported to WebGL - each note plucks the string for its pitch, tassels sway while the band plays.
      Fallbacks: frames from anim/saung/manifest.json, then a simple drawn saung.
@@ -222,6 +223,73 @@ const GBAnim = (() => {
     };
   }
 
+
+  // ---------------------------------------------------------------- Hne (Canvas 2D)
+  // The bell part is a port of HneBell.cs (Unity): while a Hne note is held, the bell buzzes and breathes
+  // around the joint where it meets the pipe. The two tassels swing like small pendulums: a kick on every
+  // note, a soft breeze while the band plays. Art: anim/hne/pipe.png, bell.png, tassels.png (same canvas).
+  const HNE = {
+    size: 709,                          // canvas size the numbers below were measured on
+    view: [200, 70, 650, 560],          // part of the picture that holds the instrument (x0, y0, x1, y1), y down
+    joint: [440.8, 338.1],              // bell meets pipe = Unity joint (0.6217, 0.5232) with y flipped
+    shake: 0.8, pulse: 0.012, breathHz: 0.8, fadeSpeed: 4,
+    buzzHz: 11,                         // Unity used 16; lower so it still looks smooth at 30 fps (phones)
+    bob: 0.5,                           // degrees the whole Hne sways with the breath while it plays
+    tassels: [{ box: [218, 139, 304, 313], anchor: [248.2, 145], on: 'pipe' },
+              { box: [339, 366, 436, 509], anchor: [413.7, 372], on: 'bell' }],
+  };
+  async function hnePlayer(cv) {
+    const load = f => new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = 'anim/hne/' + f; });
+    const [bell, pipe, tas] = await Promise.all(['bell.png', 'pipe.png', 'tassels.png'].map(load));
+    const sc = tas.width / HNE.size, S = v => v * sc;          // works if the art is re-exported at another size
+    const parts = HNE.tassels.map(t => {
+      const [x0, y0, x1, y1] = t.box.map(S), c = document.createElement('canvas');
+      c.width = Math.round(x1 - x0); c.height = Math.round(y1 - y0);
+      c.getContext('2d').drawImage(tas, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+      return { on: t.on, img: c, x0, y0, ax: S(t.anchor[0]), ay: S(t.anchor[1]), th: 0, w: 0 };
+    });
+    const ctx = cv.getContext('2d');
+    let amount = 0, strength = 0.7, holdUntil = 0, playing = false, breeze = 0, last = performance.now(), t = 0;
+    return {
+      note(d) {                                   // a Hne note starts: hold for its length, kick the tassels
+        holdUntil = Math.max(holdUntil, performance.now() + (d.end - d.start) * 1000);
+        strength = 0.5 + 0.5 * d.strength;
+        for (const p of parts) p.w += (p.on === 'bell' ? -1 : 1) * (0.3 + 0.4 * d.strength);
+      },
+      setPlaying(on) { playing = on; if (!on) holdUntil = 0; },
+      draw(_, W, H) {
+        const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+        const want = now < holdUntil ? 1 : 0;
+        amount += Math.sign(want - amount) * Math.min(Math.abs(want - amount), dt * HNE.fadeSpeed);
+        breeze += ((playing ? 1 : 0) - breeze) * Math.min(1, dt * 1.5);
+        const dpr = devicePixelRatio || 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+        const [vx0, vy0, vx1, vy1] = HNE.view.map(S), cx = (vx0 + vx1) / 2, cy = (vy0 + vy1) / 2;
+        const k = Math.min(W / (vx1 - vx0), H / (vy1 - vy0)) * 0.95;
+        ctx.translate(W / 2, H / 2); ctx.scale(k, k); ctx.translate(-cx, -cy);
+        // breath and buzz, as in HneBell.cs
+        const breath = 0.7 + 0.3 * Math.sin(t * HNE.breathHz * 6.28318) * Math.sin(t * HNE.breathHz * 2.3);
+        const kk = amount * breath * strength;
+        ctx.translate(cx, cy); ctx.rotate(HNE.bob * Math.PI / 180 * kk * Math.sin(t * 1.3)); ctx.translate(-cx, -cy);
+        const buzz = Math.sin(t * HNE.buzzHz * 6.28318) * 0.7 + Math.sin(t * HNE.buzzHz * 1.37 * 6.28318) * 0.3;
+        const ang = HNE.shake * Math.PI / 180 * buzz * kk;
+        const s = 1 + HNE.pulse * kk * (0.5 + 0.5 * Math.sin(t * HNE.buzzHz * 0.5 * 6.28318));
+        const [jx, jy] = HNE.joint.map(S);
+        const bellT = () => { ctx.translate(jx, jy); ctx.rotate(ang); ctx.scale(s, s); ctx.translate(-jx, -jy); };
+        ctx.save(); bellT(); ctx.drawImage(bell, 0, 0); ctx.restore();
+        ctx.drawImage(pipe, 0, 0);
+        // tassels: damped pendulums pulled towards a soft wind angle, bending a little when they move
+        for (const p of parts) {
+          const wind = breeze * 0.05 * Math.sin(t * 1.1 + p.ax * 0.01) + kk * 0.06 * Math.sin(t * 2.7 + p.ay * 0.02);
+          p.w += (-28 * (p.th - wind) - 3.2 * p.w) * dt; p.th += p.w * dt;
+          ctx.save(); if (p.on === 'bell') bellT();
+          ctx.translate(p.ax, p.ay); ctx.rotate(p.th); ctx.transform(1, 0, -p.w * 0.04, 1, 0, 0); ctx.translate(-p.ax, -p.ay);
+          ctx.drawImage(p.img, p.x0, p.y0); ctx.restore();
+        }
+        return amount > 0.001 || breeze > 0.01 || parts.some(p => Math.abs(p.th) > 0.002 || Math.abs(p.w) > 0.002);
+      },
+    };
+  }
+
   // ---------------------------------------------------------------- mount + drive
   async function mount(name, box) {
     const cv = document.createElement('canvas'); box.appendChild(cv);
@@ -230,6 +298,9 @@ const GBAnim = (() => {
       try { player = await saungGL(cv); } catch (e) { console.warn('Saung art/WebGL not available, using the simple drawing', e); }
       if (!player) { const seq = await loadFrames('saung'); if (seq) player = framePlayer(cv, seq); }
       if (!player) { cv.remove(); const c2 = document.createElement('canvas'); box.appendChild(c2); players[name] = { cv: c2, player: saungPlayer(), dirty: true }; loop(); return; }
+    }
+    if (name === 'hne') {
+      try { player = await hnePlayer(cv); } catch (e) { console.warn('Hne art not available', e); cv.remove(); return; }
     }
     players[name] = { cv, player, dirty: true }; loop();
   }
