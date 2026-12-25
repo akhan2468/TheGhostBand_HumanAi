@@ -30,12 +30,13 @@ const ready = (async () => {
 const hneReady = ready.then(() => GB.loadHne('hne/')).catch(e => { console.error('Hne could not load', e); return false; });
 
 // ------------------------------------------------------------ pitch view (live line + note bars)
+const COLOR = { saung: '#FFB45C', pattala: '#F0703A', hne: '#FFEBD2' };
 const view = { frames: [], dur: MAX_SEC, playhead: -1 };
 function drawView() {
   const cv = $('cv'), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const lo = 40, hi = 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
+  const lo = 40, hi = demo ? 84 : 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
   g.font = '12px Segoe UI, sans-serif';
   for (let m = lo; m <= hi; m++) {                      // staff: a line per semitone, C's labelled
     g.fillStyle = m % 12 === 0 ? 'rgba(255,180,92,.16)' : 'rgba(255,180,92,.05)';
@@ -43,7 +44,12 @@ function drawView() {
     if (m % 12 === 0) { g.fillStyle = 'rgba(255,217,163,.45)'; g.fillText('C' + (m / 12 - 1), 4, y(m) - 3); }
   }
   g.fillStyle = 'rgba(242,139,44,.85)';                 // the notes the band will play
-  for (const e of notes) { const yy = y(e.n); g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
+  if (demo) {                                           // an example: one colour per instrument, a line where a new section starts
+    for (const [, t] of demo.sections) { g.fillStyle = 'rgba(255,217,163,.2)'; g.fillRect(x(t), 0, 1, H); }
+    for (const e of notes) { if (tracks[e.who].mute) continue; const h = e.lead ? 5 : 3; g.fillStyle = COLOR[e.who]; g.globalAlpha = e.lead ? .95 : .4;
+      g.beginPath(); g.roundRect(x(e.s), y(e.n) - h / 2, Math.max(2, x(e.e) - x(e.s) - 1), h, 2); g.fill(); }
+    g.globalAlpha = 1;
+  } else for (const e of notes) { const yy = y(e.n); g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
   for (const [k, f, c] of view.frames) {                // live pitch from CREPE
     if (c < 0.5) continue;
     const m = 12 * Math.log2(f / 440) + 69;
@@ -75,6 +81,7 @@ $('rec').onclick = () => rec ? stopRec() : startRec();
 
 async function startRec() {
   if (playing) stopPlay();
+  endDemo();
   unlockAudio(); setSession('play-and-record');
   let stream;
   try {   // browser voice "clean-up" damages long hummed notes, so turn it off
@@ -138,6 +145,7 @@ async function stopRec() {
 $('file').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   if (playing) stopPlay();
+  endDemo();
   try {
     await ready;
     status('Listening<span class="dots"></span>');
@@ -162,6 +170,7 @@ const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 async function makeBand() {
   if (playing) stopPlay();
+  endDemo();
   $('rec').disabled = true;
   status('Finishing<span class="dots"></span>');
   try {
@@ -196,6 +205,42 @@ async function makeBand() {
   finally { $('rec').disabled = false; }
 }
 
+// ------------------------------------------------------------ the examples: two finished 30 s arrangements
+// Everything is prepared in demo/ (one .mp3 per instrument + the notes), so they play at once and do not need the AI models.
+const DEMOS = ['jingle', 'twinkle'], demoFiles = {};
+let demo = null;
+async function loadDemo(id) {
+  const get = async f => { const r = await fetch('demo/' + f); if (!r.ok) throw new Error(f + ' is missing'); return r; };
+  const dec = new OfflineAudioContext(1, 1, GB.SR), audio = async k => (await dec.decodeAudioData(await (await get(`${id}_${k}.mp3`)).arrayBuffer())).getChannelData(0);
+  const [info, saung, pattala, hne] = await Promise.all([get(id + '.json').then(r => r.json()), ...['saung', 'pattala', 'hne'].map(audio)]);
+  return { info, audio: { saung, pattala, hne } };
+}
+function endDemo() {                                      // back to the visitor's own hum
+  if (!demo) return;
+  for (const k in tracks) tracks[k].data = null;
+  demo = null; notes = []; markDemo();
+}
+function markDemo() { for (const d of DEMOS) $('demo-' + d).classList.toggle('on', !!demo && demo.id === d); }
+async function playDemo(id) {
+  if (rec || $('rec').disabled || playDemo.busy) return;
+  const same = demo && demo.id === id;
+  if (same && playing) { pause(); return; }                                // second tap = pause
+  if (playing) stopPlay();
+  playDemo.busy = true;
+  try {
+    if (!demoFiles[id]) { status('Loading the example<span class="dots"></span>'); demoFiles[id] = await loadDemo(id); }
+    if (rec) return;                                                       // started humming meanwhile
+    const { info, audio } = demoFiles[id], at = same && pos < bandDur() - .1 ? pos : 0;
+    demo = { id, title: info.title, sections: info.sections };
+    notes = Object.entries(info.band).flatMap(([who, l]) => l.map(([n, s, e, db, lead]) => ({ n, s, e, db, lead, who }))).sort((a, b) => a.s - b.s);
+    for (const k in tracks) tracks[k].data = audio[k] || null;
+    view.frames = []; view.dur = info.dur;
+    setBandReady(true); markDemo(); play(at);
+  } catch (e) { console.error(e); status('Could not load the example: ' + e.message, 'err'); }
+  finally { playDemo.busy = false; }
+}
+for (const d of DEMOS) $('demo-' + d).onclick = () => playDemo(d);
+
 async function resample(x, from, to) {
   const ctx = new OfflineAudioContext(1, Math.ceil(x.length * to / from), to);
   const b = ctx.createBuffer(1, x.length, from); b.copyToChannel(x, 0);
@@ -220,9 +265,9 @@ function buildRows() {
     row.innerHTML = k === 'hum' ? ctl : `<div class="anim" id="anim-${k}"></div>` + ctl;
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
-      btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
+      btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); drawView(); };
       sl.oninput = () => { t.vol = +sl.value; applyGains(); };
-      row.querySelector('.dlbtn').onclick = () => t.data && save(GB.wavBlob(t.data), `${k}.wav`);
+      row.querySelector('.dlbtn').onclick = () => t.data && save(GB.wavBlob(t.data), `${demo ? demo.id + '_' : ''}${k}.wav`);
     }
     (k === 'hum' ? $('humSlot') : $('instSlot')).appendChild(row);
   }
@@ -238,8 +283,8 @@ const weightOf = t => t.mute ? 0 : t.weight * t.vol;
 const bandDur = () => Math.max(0, ...Object.keys(tracks).filter(live).map(k => tracks[k].data.length / GB.SR));
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-$('dlMix').onclick = () => save(GB.wavBlob(GB.mixTracks(Object.keys(tracks).filter(live).map(k => ({ data: tracks[k].data, weight: weightOf(tracks[k]) })))), 'ghost_band_mix.wav');
-$('dlMidi').onclick = () => notes.length && save(GB.midiBlob(notes), 'notes_heard.mid');
+$('dlMix').onclick = () => save(GB.wavBlob(GB.mixTracks(Object.keys(tracks).filter(live).map(k => ({ data: tracks[k].data, weight: demo ? weightOf(tracks[k]) / tracks[k].weight / GB.rmsGain(tracks[k].data) : weightOf(tracks[k]) })))), demo ? demo.id + '_mix.wav' : 'ghost_band_mix.wav');
+$('dlMidi').onclick = () => notes.length && save(GB.midiBlob(notes), demo ? demo.id + '.mid' : 'notes_heard.mid');
 function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 // ------------------------------------------------------------ playback with a timeline (play / pause / jump)
@@ -266,7 +311,7 @@ function play(from = 0) {
   master.threshold.value = -3; master.ratio.value = 12; master.connect(actx.destination);
   const gains = {}, srcs = [], t0 = actx.currentTime + 0.05;
   const base = {}; let sum = 0;                            // same balance as the downloaded mix
-  for (const k of Object.keys(tracks).filter(live)) { base[k] = GB.rmsGain(tracks[k].data); sum += tracks[k].weight; }
+  for (const k of Object.keys(tracks).filter(live)) { base[k] = demo ? 1 / tracks[k].weight : GB.rmsGain(tracks[k].data); sum += tracks[k].weight; }
   for (const k of Object.keys(tracks).filter(live)) {
     const t = tracks[k], b = actx.createBuffer(1, t.data.length, GB.SR); b.copyToChannel(t.data, 0);
     if (from >= b.duration) continue;
@@ -275,10 +320,10 @@ function play(from = 0) {
     gains[k] = g; srcs.push(s);
   }
   let next = 0; while (next < notes.length && notes[next].s < from) next++;
-  playing = { srcs, gains, base, norm: 0.12 / Math.max(1, sum), t0: t0 - from, dur: bandDur(), master, next };
+  playing = { srcs, gains, base, norm: demo ? 0.7 : 0.12 / Math.max(1, sum), t0: t0 - from, dur: bandDur(), master, next };
   applyGains();
   $('play').textContent = '❚❚'; dispatchEvent(new Event('ghostband:play'));
-  const lo = Math.min(...notes.map(e => e.n)), hi = Math.max(...notes.map(e => e.n));
+  const span = {}; for (const e of notes) { const s = span[e.who] ||= [e.n, e.n]; s[0] = Math.min(s[0], e.n); s[1] = Math.max(s[1], e.n); }   // lowest and highest note (per instrument in the example)
   const pk = Math.max(...notes.map(e => e.db));
   const me = playing;
   const tick = () => {
@@ -287,11 +332,12 @@ function play(from = 0) {
     if (p >= me.dur) { pause(); setPos(0); return; }
     if (!dragging) { pos = Math.max(0, p); $('seek').value = pos; }
     $('ptime').textContent = fmt(Math.max(0, p)); view.playhead = Math.max(0, p); drawView();
+    if (demo) { const s = demo.sections.filter(([, t]) => t <= p + .05).pop(), msg = `${demo.title} · arranged by Claude (AI) · <b>${s ? s[0] : ''}</b>`; if (me.msg !== msg) status(me.msg = msg); }
     while (me.next < notes.length && notes[me.next].s <= p) {       // tell the animations: a note starts now
       const e = notes[me.next++];
-      dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e, range: [lo, hi],
+      dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e, range: span[e.who],
         strength: Math.min(1, 10 ** ((e.db - pk) / 40)),
-        instruments: Object.keys(tracks).filter(k => k !== 'hum' && live(k) && !tracks[k].mute) } }));
+        instruments: Object.keys(tracks).filter(k => k !== 'hum' && (!demo || k === e.who) && live(k) && !tracks[k].mute) } }));
     }
     requestAnimationFrame(tick);
   };

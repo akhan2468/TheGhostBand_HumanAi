@@ -78,10 +78,16 @@
   .stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); gap:clamp(32px, 5vw, 90px); }
   .left, .right { min-height:0; display:flex; flex-direction:column; }
   .left { gap:14px; justify-content:center; }
-  .hero { margin-bottom:clamp(10px, 4vh, 40px); }
+  .hero { margin-bottom:clamp(4px, 1.6vh, 18px); }
+
+  .demo { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; flex:none; color:var(--dim); font-size:15px; }
+  .demo b { color:var(--golden); font-weight:600; }
+  .demo button { border:1px solid var(--golden); background:transparent; color:var(--golden); border-radius:999px; padding:6px 14px; font:inherit; font-size:15px; cursor:pointer; white-space:nowrap; }
+  .demo button:hover, .demo button.on { background:var(--golden); color:var(--espresso); }
+  #status b { color:var(--golden); font-weight:600; }
 
   /* pitch view (fills the free height of the left column) */
-  .view { flex:none; height:clamp(140px, 30vh, 280px); background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); position:relative; }
+  .view { flex:none; height:clamp(120px, 26vh, 260px); background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); position:relative; }
   #cv { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer; }
   #status { min-height:18px; color:var(--dim); text-align:center; font-size:15px; flex:none; margin-top:-4px; }
   #status.err { color:var(--orange); }
@@ -158,7 +164,7 @@
   /* smaller laptops / tablets */
   @media (max-height:820px) { :root { --rec:96px; --recWrap:120px; } h1 { font-size:36px; } .sub { margin-bottom:10px; } }
   @media (max-width:1100px) { .stage { gap:22px; } .ctl h3 { flex-basis:170px; } .humrow .ctl h3 { flex-basis:110px; } }
-  @media (max-height:720px) { h1 { font-size:30px; } :root, .has-arr { --rec:68px; --recWrap:80px; } .side { gap:6px; } .side select, .side .btn { padding:5px 10px; } .left, .has-arr .left { gap:7px; } .hero { margin-bottom:4px; } .view { height:24vh; min-height:0; } .has-arr .view { height:15vh; } .humrow, .has-arr .humrow { padding-top:8px; margin-top:0; } }
+  @media (max-height:720px) { h1 { font-size:30px; } :root, .has-arr { --rec:68px; --recWrap:80px; } .side { gap:6px; } .side select, .side .btn { padding:5px 10px; } .left, .has-arr .left { gap:7px; } .hero { margin-bottom:4px; } .view { height:19vh; min-height:0; } .demo button { padding:3px 12px; } .has-arr .view { height:15vh; } .humrow, .has-arr .humrow { padding-top:8px; margin-top:0; } }
   /* phone held sideways: squeeze everything */
   @media (max-height:520px) {
     .screen { padding:8px 14px 22px; } .more { font-size:10px; bottom:3px; } h1 { font-size:21px; } .sub { display:none; }
@@ -167,7 +173,7 @@
     #play { width:32px; height:32px; font-size:14px; } .dlbtn { padding:3px 8px; font-size:13px; } .transport { gap:8px; } #status { font-size:13px; }
     .ctl { gap:8px; } .ctl h3 { flex-basis:78px; } .ctl h3 .en { font-size:13px; } .ctl h3 .my { font-size:11px; } .ctl h3 small { display:none; } .humrow .ctl h3 { flex-basis:70px; } .view { height:26vh; } .mute { width:38px; height:22px; font-size:11px; } .humrow { padding-top:4px; }
   }
-  @media (max-height:520px) { :root, .has-arr { --rec:54px; --recWrap:60px; } .view, .has-arr .view { height:18vh; min-height:0; } .left, .has-arr .left { gap:4px; } .dlbtn { padding:2px 8px; } }
+  @media (max-height:520px) { :root, .has-arr { --rec:54px; --recWrap:60px; } .view, .has-arr .view { height:18vh; min-height:0; } .left, .has-arr .left { gap:4px; } .dlbtn { padding:2px 8px; } .demo, .demo button { font-size:12px; } .demo button { padding:1px 10px; } .view { height:11vh; } }
   /* phone held upright: stack and scroll, suggest turning the phone */
   @media (max-width:700px) and (orientation:portrait) {
     h1 { font-size:27px; letter-spacing:.12em; margin-right:-.12em; }
@@ -214,6 +220,9 @@
         </div>
       </div>
 
+      <!-- two finished 30 s arrangements (files in demo/) -->
+      <div class="demo"><span>Examples</span>
+        <button id="demo-jingle" title="Jingle Bells, arranged for the band">▶ Jingle Bells</button><button id="demo-twinkle" title="Twinkle, Twinkle, Little Star, arranged for the band">▶ Twinkle, Twinkle, Little Star</button></div>
       <div class="view"><canvas id="cv"></canvas></div>
       <div id="status"></div>
 
@@ -276,7 +285,7 @@
 <script src="engine.js?v=6"></script>
 <script src="hne.js?v=3"></script>
 <script src="anim.js?v=11"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 <script src="pages.js?v=1"></script>
 </body>
 </html>

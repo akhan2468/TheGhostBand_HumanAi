@@ -10,6 +10,7 @@ The site is plain files, so GitHub Pages can host it with a fixed link.
 | `index.html` | the page (design / layout) |
 | `app.js` | page logic: record, live pitch view, mixer, downloads |
 | `engine.js` | the "AI band": CREPE note listener + Saung / Pattala players (port of the Python scripts) |
+| `demo/` | the two examples (Jingle Bells; Twinkle, Twinkle, Little Star): finished arrangements written by Claude, played with our own instruments |
 | `crepe-tiny.onnx` | CREPE tiny pitch model (same model as torchcrepe `tiny`), 2 MB |
 | `samples/` | baked instrument samples + `manifest.json` (made by `tools/bake_samples.py`) |
 | `tools/bake_samples.py` | run once to make `samples/` from the original recordings |
