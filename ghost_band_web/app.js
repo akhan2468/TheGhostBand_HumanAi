@@ -36,7 +36,7 @@ function drawView() {
   if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const lo = 40, hi = 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
-  g.font = '10px Segoe UI, sans-serif';
+  g.font = '12px Segoe UI, sans-serif';
   for (let m = lo; m <= hi; m++) {                      // staff: a line per semitone, C's labelled
     g.fillStyle = m % 12 === 0 ? 'rgba(255,180,92,.16)' : 'rgba(255,180,92,.05)';
     g.fillRect(0, y(m), W, 1);
