@@ -1,5 +1,5 @@
 /* The Ghost Band - page-by-page scrolling.
-   One wheel turn / swipe / arrow key moves a whole page (app screen <-> About),
+   One wheel turn / swipe / arrow key moves a whole page (app screen <-> About <-> Credits),
    with a smooth, unhurried glide (DURATION ms). Turned off on phones held upright,
    where the layout is one long scrolling column. */
 (function () {
@@ -10,7 +10,7 @@
   const upright = matchMedia('(orientation: portrait) and (max-width: 700px)');
 
   let busy = false, lastEnd = 0;
-  const top2 = () => about.offsetTop;
+  const tops = () => [0, ...[...document.querySelectorAll('section.about')].map(s => s.offsetTop)];   // where each page starts
   const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
   function glide(to) {
@@ -28,10 +28,12 @@
 
   // decide where a move in direction dir (+1 down, -1 up) should go; null = let the browser scroll
   function target(dir) {
-    const y = scrollY, p2 = top2();
-    if (y < p2 - 2) return dir > 0 ? p2 : 0;          // on (or between) page 1 -> snap
-    if (dir < 0 && y <= p2 + 2) return 0;             // top of page 2, going up -> page 1
-    return null;                                      // inside a tall page 2 (phone sideways): normal scroll
+    const y = scrollY, t = tops(), vh = innerHeight; let i = 0;
+    while (i + 1 < t.length && t[i + 1] <= y + 2) i++;                    // the page we are on
+    const end = i + 1 < t.length ? t[i + 1] : document.documentElement.scrollHeight, tall = i > 0 && end - t[i] > vh + 4;
+    if (dir > 0) return tall && y + vh < end - 4 ? null : (t[i + 1] ?? null);          // read a tall page to its end first
+    if (y > t[i] + 2) return tall ? null : t[i];
+    return i > 0 ? Math.max(t[i - 1], i > 1 ? t[i] - vh : 0) : null;
   }
 
   function move(dir, e) {
@@ -65,8 +67,9 @@
     if (down || up) move(down ? 1 : -1, e);
   });
 
-  // "About the project" link glides instead of jumping
-  document.querySelectorAll('a[href="#about"]').forEach(a => a.addEventListener('click', e => {
-    if (upright.matches) return; e.preventDefault(); if (!busy) glide(top2());
+  // "About" and "Credits" links glide instead of jumping
+  document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+    const to = document.querySelector(a.getAttribute('href'));
+    if (upright.matches || !to) return; e.preventDefault(); if (!busy) glide(to.offsetTop);
   }));
 })();
