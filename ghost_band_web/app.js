@@ -35,9 +35,10 @@ const view = { frames: [], dur: MAX_SEC, playhead: -1 };
 function drawView() {
   const cv = $('cv'), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
+  $('hint').hidden = !!rec || notes.length > 0 || view.frames.length > 0;
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const lo = 40, hi = demo ? 84 : 81, y = m => H - (m - lo) / (hi - lo) * H, x = t => t / view.dur * W;
-  g.font = '12px Segoe UI, sans-serif';
+  g.font = '11px Segoe UI, sans-serif';
   for (let m = lo; m <= hi; m++) {                      // staff: a line per semitone, C's labelled
     g.fillStyle = m % 12 === 0 ? 'rgba(255,180,92,.16)' : 'rgba(255,180,92,.05)';
     g.fillRect(0, y(m), W, 1);
@@ -218,7 +219,7 @@ async function loadDemo(id) {
 function endDemo() {                                      // back to the visitor's own hum
   if (!demo) return;
   for (const k in tracks) tracks[k].data = null;
-  demo = null; notes = []; markDemo();
+  demo = null; notes = []; markDemo(); setBandReady(false);
 }
 function markDemo() { for (const d of DEMOS) $('demo-' + d).classList.toggle('on', !!demo && demo.id === d); }
 async function playDemo(id) {
@@ -276,6 +277,7 @@ function buildRows() {
 function setBandReady(on) {
   $('transport').classList.toggle('off', !on);
   for (const k of Object.keys(tracks)) $('row-' + k).classList.toggle('disabled', !on || !!tracks[k].soon || !tracks[k].data);
+  if (!on) { $('pdur').textContent = $('ptime').textContent = '0:00'; $('seek').value = 0; }
   if (on) { $('seek').max = bandDur().toFixed(2); $('pdur').textContent = fmt(bandDur()); setPos(0); }
 }
 const live = k => tracks[k].data && !tracks[k].soon;

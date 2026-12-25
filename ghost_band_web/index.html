@@ -15,7 +15,7 @@
     --sienna:#C35A1A;     /* Burnt Sienna  - recording depth */
     --deep:#7A2E0B;       /* Deep Amber    - cards, lines */
     --espresso:#1A0D06;   /* Rich Espresso - background */
-    --text:#FFEBD2; --dim:rgba(255,217,163,.55);
+    --text:#FFEBD2; --dim:rgba(255,217,163,.68);
     --card:rgba(122,46,11,.16); --line:rgba(255,180,92,.16);
     --glow:rgba(242,139,44,.40);
     --rec:120px; --recWrap:150px;
@@ -29,13 +29,13 @@
            var(--espresso);
          }
   .screen { height:100vh; height:100dvh; display:flex; flex-direction:column; padding:18px clamp(28px, 6vw, 110px) 34px; max-width:1600px; margin:0 auto; }
-  h1 { font-weight:800; letter-spacing:.2em; margin-right:-.2em; text-transform:uppercase; font-size:clamp(27px, 3.1vw, 44px); line-height:1.15; margin-top:0; margin-bottom:0; text-align:center; color:var(--amber); }
-  .sub { color:var(--dim); margin:6px 0 12px; text-align:center; font-size:16px; line-height:1.55; }
-  .sub b { font-size:17px; }
+  h1 { font-weight:800; letter-spacing:.2em; margin-right:-.2em; text-transform:uppercase; font-size:clamp(25px, 2.8vw, 40px); line-height:1.15; margin-top:0; margin-bottom:0; text-align:center; color:var(--amber); }
+  .sub { color:var(--dim); margin:6px 0 12px; text-align:center; font-size:15px; line-height:1.55; }
+  .sub b { font-size:15px; }
   .sub b { color:var(--golden); font-weight:500; }
 
   /* ---------- HUM button (mic icon, "Listening" state like the reference GIF) ---------- */
-  .hero { display:flex; justify-content:center; align-items:center; gap:28px; flex:none; }
+  .hero { display:flex; justify-content:center; align-items:center; gap:clamp(28px, 3vw, 48px); flex:none; }
   .rec-col { display:flex; flex-direction:column; align-items:center; gap:6px; }
   .rec-wrap { position:relative; width:var(--recWrap); height:var(--recWrap); display:grid; place-items:center; }
   .halo { position:absolute; width:var(--rec); height:var(--rec); border-radius:50%; background:var(--orange); opacity:0; pointer-events:none; }
@@ -51,7 +51,7 @@
          -webkit-mask:url(mic-icon.png) center/contain no-repeat; mask:url(mic-icon.png) center/contain no-repeat; }
   .waves { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .3s; }
   .waves path { fill:none; stroke:var(--amber); stroke-width:3.2; stroke-linecap:round; }
-  #recLabel { font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-height:20px; }
+  #recLabel { font-size:14px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-height:20px; }
 
   .recording #rec { background:radial-gradient(circle at 35% 30%, var(--orange) 0%, #E2702A 45%, var(--sienna) 100%);
                     box-shadow:0 0 60px rgba(242,139,44,.75), 0 18px 50px rgba(195,90,26,.55); }
@@ -67,9 +67,11 @@
   .dots::after { content:''; animation:dots 1.2s steps(4) infinite; }
   @keyframes dots { 0%{content:''} 25%{content:'.'} 50%{content:'..'} 75%{content:'...'} }
 
-  .side { display:flex; flex-direction:column; gap:10px; color:var(--dim); font-size:16px; min-width:180px; }
-  #timer { font-variant-numeric:tabular-nums; }
-  select, .btn { background:rgba(26,13,6,.6); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:16px; }
+  .side { display:flex; flex-direction:column; gap:12px; color:var(--dim); font-size:15px; min-width:180px; }
+  #timer { font-variant-numeric:tabular-nums; color:var(--dim); font-size:13px; margin-top:-4px; }
+  .side label:not(.btn) { display:flex; align-items:center; gap:10px; white-space:nowrap; } .side select { flex:1; min-width:0; }
+  .hint { position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); font-size:14px; pointer-events:none; } .hint[hidden] { display:none; }
+  select, .btn { background:rgba(26,13,6,.6); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:15px; }
   .btn { cursor:pointer; text-align:center; }
   .btn:hover { border-color:var(--golden); }
   .btn input { display:none; }
@@ -77,27 +79,26 @@
   /* ---------- one screen: left = hum + notes + player + your hum, right = the three instruments ---------- */
   .stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); gap:clamp(32px, 5vw, 90px); }
   .left, .right { min-height:0; display:flex; flex-direction:column; }
-  .left { gap:14px; justify-content:center; }
-  .hero { margin-bottom:clamp(4px, 1.6vh, 18px); }
+  .left { gap:clamp(14px, 2.7vh, 26px); justify-content:center; padding:clamp(4px, 1.6vh, 18px) 0 clamp(10px, 2.4vh, 26px); }
 
-  .demo { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; flex:none; color:var(--dim); font-size:15px; }
+  .demo { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; flex:none; color:var(--dim); font-size:14px; }
   .demo b { color:var(--golden); font-weight:600; }
-  .demo button { border:1px solid var(--golden); background:transparent; color:var(--golden); border-radius:999px; padding:6px 14px; font:inherit; font-size:15px; cursor:pointer; white-space:nowrap; }
+  .demo button { border:1px solid var(--golden); background:transparent; color:var(--golden); border-radius:999px; padding:6px 14px; font:inherit; font-size:14px; cursor:pointer; white-space:nowrap; }
   .demo button:hover, .demo button.on { background:var(--golden); color:var(--espresso); }
   #status b { color:var(--golden); font-weight:600; }
 
   /* pitch view (fills the free height of the left column) */
-  .view { flex:none; height:clamp(120px, 26vh, 260px); background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); position:relative; }
+  .view { flex:1 1 0; min-height:84px; max-height:300px; background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); position:relative; }
   #cv { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer; }
-  #status { min-height:18px; color:var(--dim); text-align:center; font-size:15px; flex:none; margin-top:-4px; }
+  #status { min-height:18px; color:var(--dim); text-align:center; font-size:14px; flex:none; margin:calc(clamp(14px, 2.7vh, 26px) * -.5) 0 calc(clamp(14px, 2.7vh, 26px) * -.35); }
   #status.err { color:var(--orange); }
 
   /* player + timeline */
   .transport { display:flex; align-items:center; gap:12px; flex-wrap:wrap; flex:none; }
   .transport.off { opacity:.35; pointer-events:none; }
-  #play { width:44px; height:44px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:17px; flex:none;
+  #play { width:44px; height:44px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:15px; flex:none;
           background:radial-gradient(circle at 35% 30%, var(--amber), var(--golden) 55%, var(--orange)); box-shadow:0 0 22px rgba(255,180,92,.35); }
-  .tl { flex:1; min-width:160px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:15px; font-variant-numeric:tabular-nums; }
+  .tl { flex:1; min-width:160px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:14px; font-variant-numeric:tabular-nums; }
   #seek { flex:1; }
   .dls { display:flex; gap:8px; }
   input[type=range] { width:100%; accent-color:var(--orange); cursor:pointer; }
@@ -113,18 +114,18 @@
   .ctl { display:flex; align-items:center; gap:12px; flex:none; width:100%; max-width:600px; margin:0 0 0 auto; }
   .ctl input[type=range] { flex:1; min-width:80px; }
   .ctl h3 { margin:0; flex:0 0 200px; display:flex; flex-direction:column; line-height:1.25; white-space:nowrap; gap:3px; }
-  .ctl h3 .my { font-family:'Noto Sans Myanmar', 'Myanmar Text', sans-serif; font-weight:500; font-size:15px; color:var(--golden); }   /* Burmese name - delete this line's span in app.js to remove */
-  .ctl h3 .en { font-size:17px; font-weight:500; color:var(--text); }
-  .ctl h3 small { color:var(--dim); font-size:14px; font-weight:400; margin-left:4px; }
+  .ctl h3 .my { font-family:'Noto Sans Myanmar', 'Myanmar Text', sans-serif; font-weight:500; font-size:14px; color:var(--golden); }   /* Burmese name - delete this line's span in app.js to remove */
+  .ctl h3 .en { font-size:15px; font-weight:500; color:var(--text); }
+  .ctl h3 small { color:var(--dim); font-size:13px; font-weight:400; margin-left:4px; }
   .humrow .ctl { max-width:none; margin:0; }
   .humrow .ctl h3 { flex-basis:170px; }
   .row.disabled .ctl > :not(h3) { opacity:.4; pointer-events:none; }
-  .humrow { flex:none; border-top:1px solid rgba(255,180,92,.14); padding-top:14px; margin-top:clamp(8px, 2.5vh, 26px); }
-  .mute { width:48px; height:28px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; font-size:14px; flex:none; }
+  .humrow { flex:none; border-top:1px solid rgba(255,180,92,.14); padding-top:clamp(12px, 2.4vh, 22px); }
+  .mute { width:48px; height:28px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; font-size:13px; flex:none; }
   .mute.on { background:var(--golden); color:var(--espresso); border-color:var(--golden); }
-  .soon { color:var(--dim); font-size:15px; }
+  .soon { color:var(--dim); font-size:14px; }
   .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; cursor:pointer; flex:none;
-           border:1px solid var(--golden); background:transparent; color:var(--golden); font:inherit; font-size:15px; font-weight:500; white-space:nowrap; }
+           border:1px solid var(--golden); background:transparent; color:var(--golden); font:inherit; font-size:14px; font-weight:500; white-space:nowrap; }
   .dlbtn:hover { background:var(--golden); color:var(--espresso); }
   .dlbtn.main { background:var(--orange); border-color:var(--orange); color:var(--espresso); box-shadow:0 0 18px var(--glow); }
   .dlbtn.main:hover { background:var(--golden); border-color:var(--golden); }
@@ -132,20 +133,20 @@
 
   /* loading pill (does not block - you can hum while it loads) */
   #loading { position:fixed; top:14px; right:14px; z-index:9; background:rgba(26,13,6,.85); border:1px solid var(--line);
-             border-radius:999px; padding:8px 14px; color:var(--dim); font-size:15px; display:flex; align-items:center; gap:10px; }
+             border-radius:999px; padding:8px 14px; color:var(--dim); font-size:14px; display:flex; align-items:center; gap:10px; }
   #loading.gone { display:none; }
   #loading.err { color:var(--orange); }
   .bar { width:80px; height:4px; background:rgba(255,180,92,.15); border-radius:2px; overflow:hidden; }
   .bar div { height:100%; width:0; background:var(--orange); transition:width .2s; }
   #rotate { display:none; }
-  .more { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); color:var(--dim); font-size:14px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; opacity:.7; }
+  .more { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); color:var(--dim); font-size:13px; letter-spacing:.14em; text-transform:uppercase; text-decoration:none; opacity:.7; }
   .more:hover { opacity:1; color:var(--golden); }
   .screen { position:relative; }
   .about { max-width:1600px; margin:0 auto; min-height:100vh; min-height:100dvh; box-sizing:border-box; display:flex; flex-direction:column; justify-content:flex-end; padding:40px clamp(28px, 6vw, 110px) clamp(20px, 5vh, 56px); }   /* full screen, text sits in the bottom half */
   .about h2 { margin:0 0 8px; font-weight:800; letter-spacing:.2em; margin-right:-.2em; text-transform:uppercase; font-size:clamp(26px, 4vh, 34px); color:var(--amber); text-align:center; }
-  .about .lead { text-align:center; color:var(--dim); margin:0 0 clamp(26px, 6vh, 60px); font-size:17px; line-height:1.6; }
+  .about .lead { text-align:center; color:var(--dim); margin:0 0 clamp(26px, 6vh, 60px); font-size:15px; line-height:1.6; }
   .cols { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:clamp(28px, 3.6vw, 64px); align-items:start; width:100%; margin:0 auto; }
-  .col > h3 { margin:0 0 12px; font-size:17px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--golden); }
+  .col > h3 { margin:0 0 12px; font-size:15px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--golden); }
   /* straight left and right edges, last line left, words are never split with a hyphen */
   .col p { margin:0 0 10px; line-height:1.6; color:var(--text); font-size:clamp(16px, 2.1vh, 18px); text-align:justify; text-align-last:left; text-wrap:pretty; hyphens:none; -webkit-hyphens:none; overflow-wrap:normal; word-break:normal; }
   .col p b { font-weight:600; }
@@ -153,33 +154,33 @@
   .col .zh p { color:var(--amber); line-height:1.75; margin-bottom:6px; }
   @media (max-width:900px) { .cols { grid-template-columns:minmax(0, 1fr); } }
   @media (min-width:901px) {      /* laptop: compact text in the lower part, empty space above */
-    .about { padding-top:20px; padding-bottom:clamp(16px, 3.4vh, 40px); } .about h2 { margin-bottom:4px; font-size:clamp(23px, 3.6vh, 32px); }
-    .about .lead { margin-bottom:clamp(12px, 2.6vh, 28px); font-size:clamp(14px, 1.9vh, 16px); line-height:1.4; }
-    .col > h3 { margin-bottom:7px; font-size:clamp(14px, 1.85vh, 16px); }
-    .col p { font-size:clamp(13.5px, 1.8vh, 16.5px); line-height:1.42; margin-bottom:6px; }
+    .about { padding-top:20px; padding-bottom:clamp(16px, 3.4vh, 40px); } .about h2 { margin-bottom:4px; font-size:clamp(21px, 3.3vh, 29px); }
+    .about .lead { margin-bottom:clamp(12px, 2.6vh, 28px); font-size:clamp(13px, 1.75vh, 15px); line-height:1.4; }
+    .col > h3 { margin-bottom:7px; font-size:clamp(13px, 1.7vh, 15px); }
+    .col p { font-size:clamp(13px, 1.7vh, 15.5px); line-height:1.42; margin-bottom:6px; }
     .col .zh { margin-top:9px; padding-top:9px; } .col .zh p { line-height:1.48; margin-bottom:4px; }
   }
   @media (max-height:520px) { .about { justify-content:flex-start; } }
 
   /* smaller laptops / tablets */
-  @media (max-height:820px) { :root { --rec:96px; --recWrap:120px; } h1 { font-size:36px; } .sub { margin-bottom:10px; } }
+  @media (max-height:820px) { :root { --rec:96px; --recWrap:120px; } h1 { font-size:34px; } .sub { margin-bottom:10px; } }
   @media (max-width:1100px) { .stage { gap:22px; } .ctl h3 { flex-basis:170px; } .humrow .ctl h3 { flex-basis:110px; } }
-  @media (max-height:720px) { h1 { font-size:30px; } :root, .has-arr { --rec:68px; --recWrap:80px; } .side { gap:6px; } .side select, .side .btn { padding:5px 10px; } .left, .has-arr .left { gap:7px; } .hero { margin-bottom:4px; } .view { height:19vh; min-height:0; } .demo button { padding:3px 12px; } .has-arr .view { height:15vh; } .humrow, .has-arr .humrow { padding-top:8px; margin-top:0; } }
+  @media (max-height:720px) { h1 { font-size:28px; } .sub { margin:4px 0 4px; line-height:1.45; } :root { --rec:74px; --recWrap:84px; } .rec-col { gap:3px; } .screen { padding-top:14px; padding-bottom:30px; } .side select, .side .btn { padding:6px 10px; } .demo button { padding:4px 13px; } .dlbtn { padding:5px 11px; } }
   /* phone held sideways: squeeze everything */
   @media (max-height:520px) {
-    .screen { padding:8px 14px 22px; } .more { font-size:10px; bottom:3px; } h1 { font-size:21px; } .sub { display:none; }
-    :root { --rec:58px; --recWrap:70px; } #recLabel { font-size:11px; } .hero { gap:14px; } .side { gap:4px; font-size:14px; min-width:0; }
-    select, .btn { padding:3px 8px; font-size:14px; } .left { gap:6px; } .view { min-height:60px; border-radius:10px; }
-    #play { width:32px; height:32px; font-size:14px; } .dlbtn { padding:3px 8px; font-size:13px; } .transport { gap:8px; } #status { font-size:13px; }
+    .screen { padding:8px 14px 22px; } .more { font-size:10px; bottom:3px; } h1 { font-size:19px; } .sub { display:none; }
+    :root { --rec:58px; --recWrap:70px; } #recLabel { font-size:11px; } .hero { gap:14px; } .side { gap:4px; font-size:13px; min-width:0; }
+    select, .btn { padding:3px 8px; font-size:13px; } .left { gap:6px; } .view { min-height:60px; border-radius:10px; }
+    #play { width:32px; height:32px; font-size:13px; } .dlbtn { padding:3px 8px; font-size:13px; } .transport { gap:8px; } #status { font-size:13px; }
     .ctl { gap:8px; } .ctl h3 { flex-basis:78px; } .ctl h3 .en { font-size:13px; } .ctl h3 .my { font-size:11px; } .ctl h3 small { display:none; } .humrow .ctl h3 { flex-basis:70px; } .view { height:26vh; } .mute { width:38px; height:22px; font-size:11px; } .humrow { padding-top:4px; }
   }
-  @media (max-height:520px) { :root, .has-arr { --rec:54px; --recWrap:60px; } .view, .has-arr .view { height:18vh; min-height:0; } .left, .has-arr .left { gap:4px; } .dlbtn { padding:2px 8px; } .demo, .demo button { font-size:12px; } .demo button { padding:1px 10px; } .view { height:11vh; } }
+  @media (max-height:520px) { :root { --rec:50px; --recWrap:54px; } #timer { display:none; } .recording #timer { display:block; font-size:11px; } .left { gap:6px; padding:0; } .view { flex:1 1 0; height:auto; min-height:30px; } #status { margin:-3px 0; min-height:15px; } .hint { font-size:11px; } .dlbtn { padding:2px 8px; } .side select, .side .btn { padding:2px 8px; } .demo, .demo button { font-size:12px; } .demo button { padding:1px 10px; } .humrow { padding-top:5px; } }
   /* phone held upright: stack and scroll, suggest turning the phone */
   @media (max-width:700px) and (orientation:portrait) {
-    h1 { font-size:27px; letter-spacing:.12em; margin-right:-.12em; }
-    .screen { height:auto; } .stage { grid-template-columns:minmax(0, 1fr); } .more { display:none; } .view { min-height:180px; } .inst { min-height:200px; }
-    .side { min-width:0; } .hero { gap:18px; } .ctl { gap:8px; } .ctl h3, .humrow .ctl h3 { flex:0 0 90px; } .ctl h3 small { display:none; } .ctl input[type=range] { min-width:40px; }
-    #rotate { display:block; text-align:center; color:var(--golden); font-size:15px; margin-bottom:10px; }
+    h1 { font-size:25px; letter-spacing:.12em; margin-right:-.12em; }
+    .screen { height:auto; } .stage { grid-template-columns:minmax(0, 1fr); } .more { display:none; } .view { flex:none; height:210px; max-height:none; } .left { gap:20px; } .inst { min-height:200px; }
+    .side { min-width:0; } .side label:not(.btn) { gap:6px; font-size:14px; } .side select { padding:7px 4px; font-size:14px; } .hero { gap:12px; --rec:104px; --recWrap:122px; } .ctl { gap:8px; } .ctl h3, .humrow .ctl h3 { flex:0 0 90px; } .ctl h3 small { display:none; } .ctl input[type=range] { min-width:40px; }
+    #rotate { display:block; text-align:center; color:var(--golden); font-size:14px; margin-bottom:10px; }
   }
 </style>
 </head>
@@ -207,10 +208,10 @@
             </button>
           </div>
           <span id="recLabel">Tap to hum</span>
+          <span id="timer">max 20 s</span>
         </div>
         <div class="side">
-          <span id="timer">max 20 s</span>
-          <label>Play in&nbsp;
+          <label>Play in
             <select id="key">
               <option value="auto">as hummed</option><option value="none">no snapping</option>
               <option>C</option><option>Db</option><option>D</option><option>Eb</option><option>E</option><option>F</option>
@@ -223,7 +224,7 @@
       <!-- two finished 30 s arrangements (files in demo/) -->
       <div class="demo"><span>Examples</span>
         <button id="demo-jingle" title="Jingle Bells, arranged for the band">▶ Jingle Bells</button><button id="demo-twinkle" title="Twinkle, Twinkle, Little Star, arranged for the band">▶ Twinkle, Twinkle, Little Star</button></div>
-      <div class="view"><canvas id="cv"></canvas></div>
+      <div class="view"><canvas id="cv"></canvas><span class="hint" id="hint">Your melody will appear here</span></div>
       <div id="status"></div>
 
       <div class="transport off" id="transport">
@@ -285,7 +286,7 @@
 <script src="engine.js?v=6"></script>
 <script src="hne.js?v=3"></script>
 <script src="anim.js?v=11"></script>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 <script src="pages.js?v=1"></script>
 </body>
 </html>
