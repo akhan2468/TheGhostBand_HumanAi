@@ -206,22 +206,25 @@ async function resample(x, from, to) {
 // ------------------------------------------------------------ instrument rows: controls (left) + animation (right)
 const DL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg>';
 function buildRows() {
-  const box = $('rows'); box.innerHTML = '';
+  // right side: one block per instrument = its animation, with its controls under it
+  // left side (bottom): the "Your hum" controls
+  $('instSlot').innerHTML = ''; $('humSlot').innerHTML = '';
   for (const [k, t] of Object.entries(tracks)) {
-    const row = document.createElement('div'); row.className = 'row disabled' + (k === 'hum' ? ' small' : ''); row.id = 'row-' + k;
-    row.innerHTML = `<div class="ctl"><h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
+    const row = document.createElement('div'); row.id = 'row-' + k;
+    row.className = (k === 'hum' ? 'row' : 'row inst') + ' disabled';
+    const ctl = `<div class="ctl"><h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
       ? `<span class="soon">coming next</span>`
-      : `<div class="line"><button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
-           <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
-           <button class="dlbtn" title="Download this instrument">${DL} .wav</button></div>`) +
-      `</div><div class="anim" id="anim-${k}">${k === 'saung' || k === 'hum' || k === 'hne' || k === 'pattala' ? '' : '<span class="note">animation coming</span>'}</div>`;
+      : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
+         <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
+         <button class="dlbtn" title="Download this instrument">${DL} .wav</button>`) + `</div>`;
+    row.innerHTML = k === 'hum' ? ctl : `<div class="anim" id="anim-${k}"></div>` + ctl;
     if (!t.soon) {
       const btn = row.querySelector('.mute'), sl = row.querySelector('input');
       btn.onclick = () => { t.mute = !t.mute; btn.classList.toggle('on', !t.mute); btn.textContent = t.mute ? 'OFF' : 'ON'; applyGains(); };
       sl.oninput = () => { t.vol = +sl.value; applyGains(); };
       row.querySelector('.dlbtn').onclick = () => t.data && save(GB.wavBlob(t.data), `${k}.wav`);
     }
-    box.appendChild(row);
+    (k === 'hum' ? $('humSlot') : $('instSlot')).appendChild(row);
   }
   if (typeof GBAnim !== 'undefined') { GBAnim.mount('saung', $('anim-saung')); GBAnim.mount('hne', $('anim-hne')); GBAnim.mount('pattala', $('anim-pattala')); }
 }

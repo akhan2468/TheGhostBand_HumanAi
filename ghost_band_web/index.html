@@ -18,36 +18,37 @@
     --text:#FFEBD2; --dim:rgba(255,217,163,.55);
     --card:rgba(122,46,11,.16); --line:rgba(255,180,92,.16);
     --glow:rgba(242,139,44,.40);
+    --rec:112px; --recWrap:140px;
   }
   * { box-sizing:border-box; }
-  body { margin:0; min-height:100vh; color:var(--text); font-family:"Segoe UI", system-ui, sans-serif;
+  html, body { height:100%; }
+  body { margin:0; height:100vh; height:100dvh; overflow:hidden; color:var(--text); font-family:"Segoe UI", system-ui, sans-serif;
          background:
            radial-gradient(ellipse 90% 55% at 50% -8%, rgba(255,180,92,.38) 0%, rgba(242,139,44,.22) 30%, rgba(122,46,11,.30) 58%, transparent 80%),
            var(--espresso);
-         background-attachment:fixed; padding:36px 20px 70px; }
-  .wrap { max-width:1180px; margin:0 auto; }
-  h1 { font-weight:300; letter-spacing:.28em; text-transform:uppercase; font-size:30px; margin:0; text-align:center; color:var(--amber); }
-  .sub { color:var(--dim); margin:10px 0 26px; text-align:center; line-height:1.6; }
+         display:flex; flex-direction:column; padding:18px 28px 18px; }
+  h1 { font-weight:300; letter-spacing:.28em; text-transform:uppercase; font-size:26px; margin:0; text-align:center; color:var(--amber); }
+  .sub { color:var(--dim); margin:4px 0 14px; text-align:center; font-size:14px; }
   .sub b { color:var(--golden); font-weight:500; }
 
   /* ---------- HUM button (mic icon, "Listening" state like the reference GIF) ---------- */
-  .hero { display:flex; justify-content:center; align-items:center; gap:34px; }
-  .rec-col { display:flex; flex-direction:column; align-items:center; gap:12px; }
-  .rec-wrap { position:relative; width:170px; height:170px; display:grid; place-items:center; }
-  .halo { position:absolute; width:132px; height:132px; border-radius:50%; background:var(--orange); opacity:0; pointer-events:none; }
-  .level { position:absolute; width:132px; height:132px; border-radius:50%; background:radial-gradient(circle, rgba(242,139,44,.55), rgba(242,139,44,0) 70%);
+  .hero { display:flex; justify-content:center; align-items:center; gap:28px; flex:none; }
+  .rec-col { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .rec-wrap { position:relative; width:var(--recWrap); height:var(--recWrap); display:grid; place-items:center; }
+  .halo { position:absolute; width:var(--rec); height:var(--rec); border-radius:50%; background:var(--orange); opacity:0; pointer-events:none; }
+  .level { position:absolute; width:var(--rec); height:var(--rec); border-radius:50%; background:radial-gradient(circle, rgba(242,139,44,.55), rgba(242,139,44,0) 70%);
            transform:scale(1); transition:transform .08s linear; opacity:0; pointer-events:none; }
-  #rec { position:relative; width:132px; height:132px; border-radius:50%; border:none; cursor:pointer; padding:0;
+  #rec { position:relative; width:var(--rec); height:var(--rec); border-radius:50%; border:none; cursor:pointer; padding:0;
          background:radial-gradient(circle at 35% 30%, var(--amber) 0%, var(--golden) 45%, var(--orange) 100%);
          box-shadow:0 0 34px rgba(255,180,92,.35), inset 0 -6px 18px rgba(195,90,26,.35);
          display:grid; place-items:center; transition:transform .15s, box-shadow .3s; }
   #rec:hover { transform:scale(1.04); }
   #rec:disabled { filter:grayscale(.7) brightness(.6); cursor:default; transform:none; }
-  .mic { width:44px; height:62px; background:var(--espresso); transition:background .3s;
+  .mic { width:calc(var(--rec) * .33); height:calc(var(--rec) * .47); background:var(--espresso); transition:background .3s;
          -webkit-mask:url(mic-icon.png) center/contain no-repeat; mask:url(mic-icon.png) center/contain no-repeat; }
   .waves { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .3s; }
   .waves path { fill:none; stroke:var(--amber); stroke-width:3.2; stroke-linecap:round; }
-  #recLabel { font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-height:20px; }
+  #recLabel { font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-height:20px; }
 
   .recording #rec { background:radial-gradient(circle at 35% 30%, var(--orange) 0%, #E2702A 45%, var(--sienna) 100%);
                     box-shadow:0 0 60px rgba(242,139,44,.75), 0 18px 50px rgba(195,90,26,.55); }
@@ -70,43 +71,47 @@
   .btn:hover { border-color:var(--golden); }
   .btn input { display:none; }
 
-  /* ---------- pitch view ---------- */
-  .view { margin-top:22px; background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); }
-  canvas { display:block; width:100%; height:190px; }
-  #status { margin:12px 0 0; min-height:22px; color:var(--dim); text-align:center; font-size:14px; }
+  /* ---------- one screen: left = hum + notes + player + your hum, right = the three instruments ---------- */
+  .stage { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.15fr); gap:32px; }
+  .left, .right { min-height:0; display:flex; flex-direction:column; }
+  .left { gap:12px; }
+
+  /* pitch view (fills the free height of the left column) */
+  .view { flex:1; min-height:90px; background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; backdrop-filter:blur(4px); position:relative; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:pointer; }
+  #status { min-height:18px; color:var(--dim); text-align:center; font-size:13px; flex:none; margin-top:-4px; }
   #status.err { color:var(--orange); }
 
-  /* ---------- the band: one row per instrument = controls (left) + its animation (right) ---------- */
-  .transport { display:flex; align-items:center; gap:14px; margin:26px 0 8px; flex-wrap:wrap; }
+  /* player + timeline */
+  .transport { display:flex; align-items:center; gap:12px; flex-wrap:wrap; flex:none; }
   .transport.off { opacity:.35; pointer-events:none; }
-  #play { width:50px; height:50px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:17px; flex:none;
+  #play { width:44px; height:44px; border-radius:50%; border:none; cursor:pointer; color:var(--espresso); font-size:15px; flex:none;
           background:radial-gradient(circle at 35% 30%, var(--amber), var(--golden) 55%, var(--orange)); box-shadow:0 0 22px rgba(255,180,92,.35); }
-  .tl { flex:1; min-width:200px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums; }
+  .tl { flex:1; min-width:160px; display:flex; align-items:center; gap:10px; color:var(--dim); font-size:13px; font-variant-numeric:tabular-nums; }
   #seek { flex:1; }
-  .dls { display:flex; gap:10px; }
+  .dls { display:flex; gap:8px; }
   input[type=range] { width:100%; accent-color:var(--orange); cursor:pointer; }
-  .rows { margin-top:6px; }
-  .row { display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.25fr); gap:28px; align-items:center;
-         padding:18px 0; border-top:1px solid rgba(255,180,92,.10); }
-  .row.disabled .ctl { opacity:.4; pointer-events:none; }
-  .ctl { display:grid; grid-template-columns:auto 1fr; gap:10px 14px; align-items:center; }
-  .ctl h3 { grid-column:1/-1; margin:0; font-size:18px; font-weight:500; color:var(--text); letter-spacing:.02em; }
-  .ctl h3 small { color:var(--dim); font-size:13px; font-weight:400; margin-left:8px; }
-  .ctl .line { grid-column:1/-1; display:flex; align-items:center; gap:12px; }
-  .mute { width:52px; height:30px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; font-size:12px; flex:none; }
+
+  /* instrument rows */
+  .right { gap:6px; }
+  .inst { flex:1; min-height:0; display:flex; flex-direction:column; border-bottom:1px solid rgba(255,180,92,.10); padding-bottom:6px; }
+  .inst:last-child { border-bottom:none; }
+  .anim { position:relative; flex:1; min-height:0; }
+  .anim canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .ctl { display:flex; align-items:center; gap:12px; flex:none; }
+  .ctl h3 { margin:0; font-size:15px; font-weight:500; color:var(--text); white-space:nowrap; flex:0 0 220px; overflow:hidden; text-overflow:ellipsis; }
+  .ctl h3 small { color:var(--dim); font-size:12px; font-weight:400; margin-left:6px; }
+  .row.disabled .ctl > :not(h3) { opacity:.4; pointer-events:none; }
+  .humrow { flex:none; border-top:1px solid rgba(255,180,92,.10); padding-top:10px; }
+  .mute { width:48px; height:28px; border-radius:999px; border:1px solid var(--line); background:transparent; color:var(--dim); cursor:pointer; font-weight:600; font-size:12px; flex:none; }
   .mute.on { background:var(--golden); color:var(--espresso); border-color:var(--golden); }
-  .soon { color:var(--dim); font-size:13px; grid-column:1/-1; }
-  .anim { position:relative; height:300px; }
-  .anim canvas { width:100%; height:100%; display:block; }
-  .anim .note { position:absolute; inset:0; display:grid; place-items:center; color:rgba(255,217,163,.28); font-size:13px; letter-spacing:.12em; text-transform:uppercase; }
-  .row.small .anim { height:60px; }
-  .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; cursor:pointer; flex:none;
+  .soon { color:var(--dim); font-size:13px; }
+  .dlbtn { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px; cursor:pointer; flex:none;
            border:1px solid var(--golden); background:transparent; color:var(--golden); font:inherit; font-size:13px; font-weight:500; white-space:nowrap; }
   .dlbtn:hover { background:var(--golden); color:var(--espresso); }
   .dlbtn.main { background:var(--orange); border-color:var(--orange); color:var(--espresso); box-shadow:0 0 18px var(--glow); }
   .dlbtn.main:hover { background:var(--golden); border-color:var(--golden); }
   .dlbtn svg { width:14px; height:14px; }
-  #cv { cursor:pointer; }
 
   /* loading pill (does not block - you can hum while it loads) */
   #loading { position:fixed; top:14px; right:14px; z-index:9; background:rgba(26,13,6,.85); border:1px solid var(--line);
@@ -115,69 +120,85 @@
   #loading.err { color:var(--orange); }
   .bar { width:80px; height:4px; background:rgba(255,180,92,.15); border-radius:2px; overflow:hidden; }
   .bar div { height:100%; width:0; background:var(--orange); transition:width .2s; }
+  #rotate { display:none; }
 
-  @media (max-width:760px) { .row { grid-template-columns:1fr; gap:10px; } .anim { height:150px; } .row.small .anim { display:none; } }
-  @media (max-width:560px) {
-    body { padding:26px 12px 60px; } h1 { font-size:24px; }
-    .hero { flex-direction:column; gap:16px; } .side { align-items:center; }
-    .dls { width:100%; justify-content:flex-end; }
+  /* smaller laptops / tablets */
+  @media (max-height:820px) { :root { --rec:96px; --recWrap:120px; } h1 { font-size:22px; } .sub { margin-bottom:10px; } }
+  @media (max-width:1100px) { .stage { gap:22px; } .ctl h3 { flex-basis:110px; } .ctl h3 small { display:none; } }
+  /* phone held sideways: squeeze everything */
+  @media (max-height:520px) {
+    body { padding:8px 14px; } h1 { font-size:16px; letter-spacing:.2em; } .sub { display:none; }
+    :root { --rec:58px; --recWrap:70px; } #recLabel { font-size:10px; } .hero { gap:14px; } .side { gap:4px; font-size:12px; min-width:0; }
+    select, .btn { padding:3px 8px; font-size:12px; } .left { gap:6px; } .view { min-height:60px; border-radius:10px; }
+    #play { width:32px; height:32px; font-size:12px; } .dlbtn { padding:3px 8px; font-size:11px; } .transport { gap:8px; } #status { font-size:11px; }
+    .ctl { gap:8px; } .ctl h3 { font-size:12px; flex-basis:78px; } .ctl h3 small { display:none; } .mute { width:38px; height:22px; font-size:10px; } .humrow { padding-top:4px; }
+  }
+  /* phone held upright: stack and scroll, suggest turning the phone */
+  @media (max-width:700px) and (orientation:portrait) {
+    body { height:auto; overflow:auto; } .stage { grid-template-columns:1fr; } .view { min-height:180px; } .inst { min-height:200px; }
+    #rotate { display:block; text-align:center; color:var(--golden); font-size:13px; margin-bottom:10px; }
   }
 </style>
 </head>
 <body>
   <div id="loading"><span id="ltext">Loading the instruments…</span><div class="bar"><div id="lbar"></div></div></div>
 
-  <div class="wrap">
-    <h1>The Ghost Band</h1>
-    <p class="sub">Hum a melody and hear it played on<br><b>Saung Gauk</b> · <b>Pattala</b> · <b>Hne</b></p>
+  <h1>The Ghost Band</h1>
+  <p class="sub">Hum a melody and hear it played on <b>Saung Gauk</b> · <b>Pattala</b> · <b>Hne</b></p>
+  <div id="rotate">Turn your phone sideways to see the whole band</div>
 
-    <div class="hero">
-      <div class="rec-col">
-        <div class="rec-wrap" id="recWrap">
-          <div class="halo"></div><div class="level" id="level"></div>
-          <button id="rec" aria-label="Hum">
-            <svg class="waves" viewBox="0 0 132 132" aria-hidden="true">
-              <path class="w1" d="M40 50 Q32 66 40 82"/><path class="w2" d="M30 42 Q18 66 30 90"/>
-              <path class="w1" d="M92 50 Q100 66 92 82"/><path class="w2" d="M102 42 Q114 66 102 90"/>
-            </svg>
-            <span class="mic"></span>
-          </button>
+  <div class="stage">
+    <!-- LEFT: hum, notes, player, your hum -->
+    <section class="left">
+      <div class="hero">
+        <div class="rec-col">
+          <div class="rec-wrap" id="recWrap">
+            <div class="halo"></div><div class="level" id="level"></div>
+            <button id="rec" aria-label="Hum">
+              <svg class="waves" viewBox="0 0 132 132" aria-hidden="true">
+                <path class="w1" d="M40 50 Q32 66 40 82"/><path class="w2" d="M30 42 Q18 66 30 90"/>
+                <path class="w1" d="M92 50 Q100 66 92 82"/><path class="w2" d="M102 42 Q114 66 102 90"/>
+              </svg>
+              <span class="mic"></span>
+            </button>
+          </div>
+          <span id="recLabel">Tap to hum</span>
         </div>
-        <span id="recLabel">Tap to hum</span>
+        <div class="side">
+          <span id="timer">max 20 s</span>
+          <label>Play in&nbsp;
+            <select id="key">
+              <option value="auto">as hummed</option><option value="none">no snapping</option>
+              <option>C</option><option>Db</option><option>D</option><option>Eb</option><option>E</option><option>F</option>
+              <option>Gb</option><option>G</option><option>Ab</option><option>A</option><option>Bb</option><option>B</option>
+            </select></label>
+          <label class="btn">or upload a .wav<input type="file" id="file" accept="audio/*"></label>
+        </div>
       </div>
-      <div class="side">
-        <span id="timer">max 20 s</span>
-        <label>Play in&nbsp;
-          <select id="key">
-            <option value="auto">as hummed</option><option value="none">no snapping</option>
-            <option>C</option><option>Db</option><option>D</option><option>Eb</option><option>E</option><option>F</option>
-            <option>Gb</option><option>G</option><option>Ab</option><option>A</option><option>Bb</option><option>B</option>
-          </select></label>
-        <label class="btn">or upload a .wav<input type="file" id="file" accept="audio/*"></label>
+
+      <div class="view"><canvas id="cv"></canvas></div>
+      <div id="status"></div>
+
+      <div class="transport off" id="transport">
+        <button id="play" title="Play / pause">▶</button>
+        <div class="tl"><span id="ptime">0:00</span><input type="range" id="seek" min="0" max="1" step="0.01" value="0" title="Drag to jump"><span id="pdur">0:00</span></div>
+        <div class="dls">
+          <button class="dlbtn" id="dlMidi" title="The notes it heard - open in MuseScore"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Notes (.mid)</button>
+          <button class="dlbtn main" id="dlMix" title="Everything that is ON, mixed together"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Download mix</button>
+        </div>
       </div>
-    </div>
 
-    <div class="view"><canvas id="cv"></canvas></div>
-    <div id="status"></div>
+      <div class="humrow" id="humSlot"></div>
+    </section>
 
-    <!-- player + timeline -->
-    <div class="transport off" id="transport">
-      <button id="play" title="Play / pause">▶</button>
-      <div class="tl"><span id="ptime">0:00</span><input type="range" id="seek" min="0" max="1" step="0.01" value="0" title="Drag to jump"><span id="pdur">0:00</span></div>
-      <div class="dls">
-        <button class="dlbtn" id="dlMidi" title="The notes it heard - open in MuseScore"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Notes (.mid)</button>
-        <button class="dlbtn main" id="dlMix" title="Everything that is ON, mixed together"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v9M4 7l4 4 4-4M2 14h12"/></svg> Download mix</button>
-      </div>
-    </div>
-
-    <!-- one row per instrument: controls left, its animation right -->
-    <div class="rows" id="rows"></div>
+    <!-- RIGHT: the three instruments, each animation with its controls under it -->
+    <section class="right" id="instSlot"></section>
   </div>
 
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.js"></script>
-<script src="engine.js?v=5"></script>
-<script src="hne.js?v=2"></script>
-<script src="anim.js?v=9"></script>
-<script src="app.js?v=8"></script>
+<script src="engine.js?v=6"></script>
+<script src="hne.js?v=3"></script>
+<script src="anim.js?v=10"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
