@@ -7,9 +7,9 @@ const status = (msg, cls = '') => { $('status').className = cls; $('status').inn
 let listener = null, humSec = 0, humAudio = null, humSR = 48000, notes = [];
 let rec = null;                    // recording session
 const tracks = {                   // the band (GarageBand-style rows)
-  saung:   { title: 'Saung Gauk', sub: 'harp',             weight: 1.0, vol: 1, mute: false, data: null },
-  pattala: { title: 'Pattala',    sub: 'bamboo xylophone', weight: 0.8, vol: 1, mute: false, data: null },
-  hne:     { title: 'Hne',        sub: 'oboe (AI model)',  weight: 0.7, vol: 1, mute: false, data: null },
+  saung:   { title: 'Saung Gauk', my: 'စောင်းကောက်', sub: '(Burmese Harp)',             weight: 1.0, vol: 1, mute: false, data: null },
+  pattala: { title: 'Pattala',    my: 'ပတ္တလား', sub: '(Burmese Xylophone)', weight: 0.8, vol: 1, mute: false, data: null },
+  hne:     { title: 'Hne',        my: 'နှဲ', sub: '(Burmese Oboe)', weight: 0.7, vol: 1, mute: false, data: null },
   hum:     { title: 'Your hum',   sub: 'original',         weight: 0.6, vol: 1, mute: true,  data: null },
 };
 
@@ -212,7 +212,7 @@ function buildRows() {
   for (const [k, t] of Object.entries(tracks)) {
     const row = document.createElement('div'); row.id = 'row-' + k;
     row.className = (k === 'hum' ? 'row' : 'row inst') + ' disabled';
-    const ctl = `<div class="ctl"><h3>${t.title}<small>${t.sub}</small></h3>` + (t.soon
+    const ctl = `<div class="ctl"><h3>${t.my ? `<span class="my" lang="my">${t.my}</span>` : ''}<span class="en">${t.title}<small>${t.sub}</small></span></h3>` + (t.soon
       ? `<span class="soon">coming next</span>`
       : `<button class="mute ${t.mute ? '' : 'on'}" title="on / off">${t.mute ? 'OFF' : 'ON'}</button>
          <input type="range" min="0" max="1.5" step="0.01" value="${t.vol}" title="volume">
