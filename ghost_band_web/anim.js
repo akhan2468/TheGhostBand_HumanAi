@@ -97,7 +97,7 @@ const GBAnim = (() => {
   // Same numbers as in Unity. Only the trigger changed: a NOTE plucks the string for its pitch (Unity: pointing).
   const SAUNG = {
     amplitude: 10, vibrateHz: 7, decay: 3.5, glow: 0.25, ghost: 0.35, maxMoving: 3, calm: 0.7,   // StringVibration
-    breezeAmp: 2.5, breezeSpeed: 0.6, fadeSpeed: 1.5, regionMinX: 0.75, topY: 0.4, bottomY: 0.0,    // BreezeSway
+    breezeAmp: 8, breezeSpeed: 0.8,   /* tassels: bigger, livelier sway than in Unity (was 2.5, 0.6) */ fadeSpeed: 1.5, regionMinX: 0.75, topY: 0.4, bottomY: 0.0,    // BreezeSway
     strings: [   // start x,y  end x,y (0-1, y up) measured from Saung_Strings.png; [0] = longest = lowest
       [0.1905, 0.1817, 0.8926, 0.5261], [0.1978, 0.1731, 0.8913, 0.5133], [0.2133, 0.1608, 0.8898, 0.5048],
       [0.2267, 0.1533, 0.8859, 0.4889], [0.2398, 0.1464, 0.8793, 0.4674], [0.2583, 0.1405, 0.8737, 0.4535],
