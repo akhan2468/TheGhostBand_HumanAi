@@ -127,11 +127,23 @@ const GB = (() => {
     return { notes: join(join(ev).filter(e => e.e - e.s >= minNote)), key: usedKey };
   }
 
+  function noiseGate(db) {
+    const top = percentile(db, 95), floor = percentile(db, 10);
+    return Math.max(top - 22, Math.min(top - 14, floor + 9));             // the noisier the room, the stricter
+  }
+  // silence everything outside the notes we kept (x = audio, sr = its rate), so the Hne and "Your hum" do not play the room
+  function muteOutside(x, sr, notes, pad = 0.09, fade = 0.04) {
+    const g = new Float32Array(Math.ceil(x.length / sr * 100) + 2);
+    for (const e of notes) for (let i = Math.max(0, Math.floor((e.s - pad - fade) * 100)); i < Math.min(g.length, (e.e + pad + fade) * 100); i++) {
+      const t = i / 100; g[i] = Math.max(g[i], Math.min(1, Math.max(0, Math.min((t - (e.s - pad - fade)) / fade, (e.e + pad + fade - t) / fade)))); }
+    for (let i = 0; i < x.length; i++) { const p = i / sr * 100, k = Math.floor(p); x[i] *= g[k] + (g[k + 1] - g[k]) * (p - k); }
+  }
   function findNotes(listener, { key = 'auto', minNote = 0.12, mergeGap = 0.15, attackDb = 4, log = null } = {}) {
     const dbAll = listener.loudnessDb();
     const n = Math.min(listener.f0.length, dbAll.length);
     const f0 = listener.f0.slice(0, n), conf = listener.conf.slice(0, n), db = dbAll.subarray(0, n);
-    const gate = percentile(db, 95) - 35;
+    // noise gate: you are close to the mic, so your hum is clearly louder than the room. Quieter sounds (other people, music) are ignored
+    const gate = noiseGate(db);
     const voiced = f0.map((f, i) => conf[i] > 0.5 && db[i] > gate);
     if (!voiced.some(v => v)) return { notes: [], key: null };
     let m = Float64Array.from(f0, f => 12 * Math.log2(Math.max(f, 1) / 440) + 69);
@@ -295,6 +307,6 @@ const GB = (() => {
     return new Blob([new Uint8Array([...hdr, ...bytes])], { type: 'audio/midi' });
   }
 
-  return { SR, CREPE_SR, loadModel, loadSamples, Listener, findNotes, renderSaung, renderPattala,
+  return { SR, CREPE_SR, loadModel, loadSamples, Listener, findNotes, muteOutside, renderSaung, renderPattala,
            mixTracks, rmsGain, wavBlob, midiBlob, NAMES };
 })();

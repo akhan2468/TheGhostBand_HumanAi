@@ -85,10 +85,11 @@ async function startRec() {
   endDemo();
   unlockAudio(); setSession('play-and-record');
   let stream;
-  try {   // browser voice "clean-up" damages long hummed notes, so turn it off
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } });
+  try {   // browser voice "clean-up" damages long hummed notes, and auto gain turns up the room when you pause: both off
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
   } catch (e) { status('Microphone blocked. Allow the mic for this page and try again.', 'err'); return; }
-  const ctx = new AudioContext(), src = ctx.createMediaStreamSource(stream);
+  const ctx = new AudioContext(), mic = ctx.createMediaStreamSource(stream), src = ctx.createBiquadFilter();
+  src.type = 'highpass'; src.frequency.value = 85; mic.connect(src);          // no rumble (tables, steps, air conditioning)
   const lp1 = ctx.createBiquadFilter(), lp2 = ctx.createBiquadFilter();       // anti-alias before going to 16 kHz
   lp1.type = lp2.type = 'lowpass'; lp1.frequency.value = lp2.frequency.value = 7000;
   const merge = ctx.createChannelMerger(2), proc = ctx.createScriptProcessor(4096, 2, 1);
@@ -96,7 +97,10 @@ async function startRec() {
   merge.connect(proc); proc.connect(ctx.destination);
   const ratio = ctx.sampleRate / GB.CREPE_SR;
   rec = { ctx, stream, proc, raw: [], pos: 0, prev: 0, t0: performance.now() };
-  listener = new GB.Listener((k, f, c) => view.frames.push([k, f, c]));
+  listener = new GB.Listener((k, f, c) => {                 // draw only what is close to the loudest sound so far = you, not the room
+    let p = 0; const L = listener, a = Math.max(0, k * 160 - 341), b = Math.min(L.len, k * 160 + 341);
+    for (let i = a; i < b; i++) p += L.buf[i] ** 2; p /= 683; L.top = Math.max(L.top || 0, p);
+    view.frames.push([k, f, p > L.top * 0.01 ? c : 0]); });
   notes = []; view.frames = []; view.dur = MAX_SEC; view.playhead = -1;
   if (playing) stopPlay(); setBandReady(false);
   let running = false;
@@ -114,10 +118,11 @@ async function startRec() {
     listener.push(Float32Array.from(out));
     if (!running) { running = true; listener.process().then(() => running = false); }
     let pk = 0; for (let i = 0; i < raw.length; i += 8) pk = Math.max(pk, Math.abs(raw[i]));
+    rec.top = Math.max(rec.top || 0.05, pk); pk = pk / rec.top / 3;
     $('level').style.transform = `scale(${1 + Math.min(1, pk * 3) * 0.45})`;
   };
   $('recWrap').classList.add('recording'); $('recLabel').innerHTML = 'Listening<span class="dots"></span>';
-  status('Hum now… the light line is your voice');
+  status('Hum close to the mic… the light line is your voice');
   const tick = () => {
     if (!rec) return;
     const s = (performance.now() - rec.t0) / 1000;
@@ -182,6 +187,9 @@ async function makeBand() {
     const res = GB.findNotes(listener, { key: want === 'none' ? 'none' : 'auto' });
     notes = res.notes;
     if (!notes.length) { drawView(); status('No melody heard. Hum a bit louder, closer to the mic.', 'err'); return; }
+    // keep only the hummed notes; the room in between becomes silence
+    GB.muteOutside(listener.buf.subarray(0, listener.len), GB.CREPE_SR, notes); GB.muteOutside(humAudio, humSR, notes);
+    view.frames = view.frames.filter(([k]) => notes.some(e => k / 100 > e.s - .1 && k / 100 < e.e + .1));
     let keyMsg = res.key ? `hummed in ${res.key}` : 'no snapping';
     let sh = 0;                                           // key move (semitones), 0 = as hummed
     if (want !== 'auto' && want !== 'none' && res.key) {
