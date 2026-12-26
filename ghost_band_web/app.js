@@ -97,10 +97,7 @@ async function startRec() {
   merge.connect(proc); proc.connect(ctx.destination);
   const ratio = ctx.sampleRate / GB.CREPE_SR;
   rec = { ctx, stream, proc, raw: [], pos: 0, prev: 0, t0: performance.now() };
-  listener = new GB.Listener((k, f, c) => {                 // draw only what is close to the loudest sound so far = you, not the room
-    let p = 0; const L = listener, a = Math.max(0, k * 160 - 341), b = Math.min(L.len, k * 160 + 341);
-    for (let i = a; i < b; i++) p += L.buf[i] ** 2; p /= 683; L.top = Math.max(L.top || 0, p);
-    view.frames.push([k, f, p > L.top * 0.01 ? c : 0]); });
+  listener = new GB.Listener((k, f, c) => view.frames.push([k, f, c]));
   notes = []; view.frames = []; view.dur = MAX_SEC; view.playhead = -1;
   if (playing) stopPlay(); setBandReady(false);
   let running = false;

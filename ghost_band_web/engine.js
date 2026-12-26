@@ -127,9 +127,23 @@ const GB = (() => {
     return { notes: join(join(ev).filter(e => e.e - e.s >= minNote)), key: usedKey };
   }
 
-  function noiseGate(db) {
-    const top = percentile(db, 95), floor = percentile(db, 10);
-    return Math.max(top - 22, Math.min(top - 14, floor + 9));             // the noisier the room, the stricter
+  // Which frames are the hum? A hum is a steady pitch that moves in small steps. Loud voices, claps and chatter are short or jump around,
+  // so loudness alone must not decide. The hum's own level is measured on its long steady stretches.
+  function findHum(f0, conf, db) {
+    const n = f0.length, m = f0.map(f => 12 * Math.log2(Math.max(f, 1) / 440) + 69), wide = percentile(db, 95) - 35;
+    const loose = m.map((_, i) => conf[i] > 0.5 && db[i] > wide), runs = [];
+    for (let i = 0; i < n;) { if (conf[i] <= 0.45) { i++; continue; } let j = i + 1; while (j < n && conf[j] > 0.45 && Math.abs(m[j] - m[j - 1]) < 0.6) j++;
+      if (j - i >= 18) { const a = m.slice(i, j).sort((x, y) => x - y), d = Array.from(db.slice(i, j)).sort((x, y) => x - y);
+        if (a[Math.floor(a.length * .9)] - a[Math.floor(a.length * .1)] < 3) runs.push({ len: j - i, n: a[a.length >> 1], db: d[d.length >> 1] }); } i = j; }
+    if (!runs.length) return loose;
+    const wmed = k => { const q = [...runs].sort((a, b) => a[k] - b[k]), half = q.reduce((a, x) => a + x.len, 0) / 2; let c = 0; for (const x of q) if ((c += x.len) >= half) return x[k]; };
+    const level = wmed('db'), centre = wmed('n');
+    const strict = m.map((x, i) => conf[i] > 0.45 && db[i] > level - 13 && Math.abs(x - centre) < 11);
+    // a noise can hide the hum for a moment: bridge up to 0.2 s if the pitch is the same on both sides
+    for (let i = 1; i < n; i++) if (!strict[i] && strict[i - 1]) { let j = i; while (j < n && !strict[j] && j - i < 20) j++;
+      if (j < n && strict[j] && Math.abs(m[j] - m[i - 1]) < 0.7 && db.slice(i, j).every(v => v > level - 10)) for (let k = i; k < j; k++) { strict[k] = true; f0[k] = f0[i - 1]; } i = j; }
+    const count = a => a.reduce((c, v) => c + v, 0);
+    return count(strict) < 0.45 * count(loose) ? loose : strict;             // never throw most of the melody away
   }
   // silence everything outside the notes we kept (x = audio, sr = its rate), so the Hne and "Your hum" do not play the room
   function muteOutside(x, sr, notes, pad = 0.09, fade = 0.04) {
@@ -142,9 +156,7 @@ const GB = (() => {
     const dbAll = listener.loudnessDb();
     const n = Math.min(listener.f0.length, dbAll.length);
     const f0 = listener.f0.slice(0, n), conf = listener.conf.slice(0, n), db = dbAll.subarray(0, n);
-    // noise gate: you are close to the mic, so your hum is clearly louder than the room. Quieter sounds (other people, music) are ignored
-    const gate = noiseGate(db);
-    const voiced = f0.map((f, i) => conf[i] > 0.5 && db[i] > gate);
+    const voiced = findHum(f0, conf, db);
     if (!voiced.some(v => v)) return { notes: [], key: null };
     let m = Float64Array.from(f0, f => 12 * Math.log2(Math.max(f, 1) / 440) + 69);
     // tuning fix (librosa.pitch_tuning: most common offset from the nearest note)
