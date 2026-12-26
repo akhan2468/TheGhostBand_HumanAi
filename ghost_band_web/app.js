@@ -50,7 +50,8 @@ function drawView() {
     for (const e of notes) { if (tracks[e.who].mute) continue; const h = e.lead ? 5 : 3; g.fillStyle = COLOR[e.who]; g.globalAlpha = e.lead ? .95 : .4;
       g.beginPath(); g.roundRect(x(e.s), y(e.n) - h / 2, Math.max(2, x(e.e) - x(e.s) - 1), h, 2); g.fill(); }
     g.globalAlpha = 1;
-  } else for (const e of notes) { const yy = y(e.n); g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
+  } else for (const e of notes) { const yy = y(e.n); g.globalAlpha = e.fill ? .4 : 1; g.beginPath(); g.roundRect(x(e.s), yy - 4, Math.max(3, x(e.e) - x(e.s)), 8, 3); g.fill(); }
+  g.globalAlpha = 1;
   for (const [k, f, c] of view.frames) {                // live pitch from CREPE
     if (c < 0.5) continue;
     const m = 12 * Math.log2(f / 440) + 69;
@@ -181,12 +182,15 @@ async function makeBand() {
     await listener.process(true);                         // only the last few frames are left
     const want = $('key').value;
     // tidy the hum in its own key; a chosen key = move the whole melody there
+    const L = listener;                                   // always start from the hum as recorded (this runs again when the key changes)
+    if (L.saved) { L.buf.set(L.saved.buf); L.f0 = L.saved.f0.slice(); L.conf = L.saved.conf.slice(); } else L.saved = { buf: L.buf.slice(0, L.len), f0: L.f0.slice(), conf: L.conf.slice() };
     const res = GB.findNotes(listener, { key: want === 'none' ? 'none' : 'auto' });
     notes = res.notes;
     if (!notes.length) { drawView(); status('No melody heard. Hum a bit louder, closer to the mic.', 'err'); return; }
     // keep only the hummed notes; the room in between becomes silence
     GB.muteOutside(listener.buf.subarray(0, listener.len), GB.CREPE_SR, notes); GB.muteOutside(humAudio, humSR, notes);
     view.frames = view.frames.filter(([k]) => notes.some(e => k / 100 > e.s - .1 && k / 100 < e.e + .1));
+    const full = GB.fillGaps(notes, res.key); notes = full.notes; GB.holdHum(listener, full.holds);
     let keyMsg = res.key ? `hummed in ${res.key}` : 'no snapping';
     let sh = 0;                                           // key move (semitones), 0 = as hummed
     if (want !== 'auto' && want !== 'none' && res.key) {
@@ -195,17 +199,17 @@ async function makeBand() {
       keyMsg = `hummed in ${res.key} → playing in ${want} (${sh >= 0 ? '+' : ''}${sh})`;
     }
     const t = performance.now();
-    const [sa, pa] = await Promise.all([GB.renderSaung(notes, humSec), GB.renderPattala(notes)]);
+    const [sa, pa] = await Promise.all([GB.renderSaung(notes, humSec), GB.renderPattala(GB.restrike(notes))]);
     tracks.saung.data = sa; tracks.pattala.data = pa;
     // Hne follows the hum itself (its slides and vibrato), centred on the same notes the band plays
     if (!tracks.hne.loaded) status('Loading the Hne model<span class="dots"></span>');
     tracks.hne.loaded = await hneReady;
-    tracks.hne.data = tracks.hne.loaded ? await GB.renderHne(listener, humSec, notes) : null;
+    tracks.hne.data = tracks.hne.loaded ? await GB.renderHne(listener, humSec, notes.filter(e => !e.fill)) : null;
     tracks.hum.data = humSR === GB.SR ? humAudio : await resample(humAudio, humSR, GB.SR);
     view.dur = Math.max(4, Math.min(view.dur, humSec + 0.5));   // zoom the view to the hum
     pos = 0; drawView(); setBandReady(true);
     status(`${notes.length} notes · ${keyMsg} · ready in ${Math.round(performance.now() - t)} ms ✦`);
-    if (actx && actx.state === 'running') play(0);
+    if (actx && actx.state === 'running') play(Math.max(0, notes[0].s - 0.3));      // skip the silence before the first note
     else status(`${notes.length} notes · ${keyMsg} — tap ▶ to listen`);
   } catch (e) { console.error(e); status('Something went wrong: ' + e.message, 'err'); }
   finally { $('rec').disabled = false; }
@@ -344,7 +348,7 @@ function play(from = 0) {
       const e = notes[me.next++];
       dispatchEvent(new CustomEvent('ghostband:note', { detail: { note: e.n, start: e.s, end: e.e, range: span[e.who],
         strength: Math.min(1, 10 ** ((e.db - pk) / 40)),
-        instruments: Object.keys(tracks).filter(k => k !== 'hum' && (!demo || k === e.who) && live(k) && !tracks[k].mute) } }));
+        instruments: Object.keys(tracks).filter(k => k !== 'hum' && (!demo || k === e.who) && !(k === 'hne' && e.fill) && live(k) && !tracks[k].mute) } }));
     }
     requestAnimationFrame(tick);
   };

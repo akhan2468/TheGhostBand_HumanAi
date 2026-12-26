@@ -138,12 +138,12 @@ const GB = (() => {
     if (!runs.length) return loose;
     const wmed = k => { const q = [...runs].sort((a, b) => a[k] - b[k]), half = q.reduce((a, x) => a + x.len, 0) / 2; let c = 0; for (const x of q) if ((c += x.len) >= half) return x[k]; };
     const level = wmed('db'), centre = wmed('n');
-    const strict = m.map((x, i) => conf[i] > 0.45 && db[i] > level - 13 && Math.abs(x - centre) < 11);
-    // a noise can hide the hum for a moment: bridge up to 0.2 s if the pitch is the same on both sides
-    for (let i = 1; i < n; i++) if (!strict[i] && strict[i - 1]) { let j = i; while (j < n && !strict[j] && j - i < 20) j++;
-      if (j < n && strict[j] && Math.abs(m[j] - m[i - 1]) < 0.7 && db.slice(i, j).every(v => v > level - 10)) for (let k = i; k < j; k++) { strict[k] = true; f0[k] = f0[i - 1]; } i = j; }
+    const strict = m.map((x, i) => conf[i] > 0.42 && db[i] > level - 14 && Math.abs(x - centre) < 11);
+    // a noise can hide the hum for a moment: bridge up to 0.35 s if the pitch is the same on both sides
+    for (let i = 1; i < n; i++) if (!strict[i] && strict[i - 1]) { let j = i; while (j < n && !strict[j] && j - i < 35) j++;
+      if (j < n && strict[j] && Math.abs(m[j] - m[i - 1]) < 0.7 && db.slice(i, j).every(v => v > level - 14)) for (let k = i; k < j; k++) { strict[k] = true; f0[k] = f0[i - 1]; } i = j; }
     const count = a => a.reduce((c, v) => c + v, 0);
-    return count(strict) < 0.45 * count(loose) ? loose : strict;             // never throw most of the melody away
+    return count(strict) < 0.55 * count(loose) ? loose : strict;             // never throw most of the melody away
   }
   // silence everything outside the notes we kept (x = audio, sr = its rate), so the Hne and "Your hum" do not play the room
   function muteOutside(x, sr, notes, pad = 0.09, fade = 0.04) {
@@ -151,6 +151,45 @@ const GB = (() => {
     for (const e of notes) for (let i = Math.max(0, Math.floor((e.s - pad - fade) * 100)); i < Math.min(g.length, (e.e + pad + fade) * 100); i++) {
       const t = i / 100; g[i] = Math.max(g[i], Math.min(1, Math.max(0, Math.min((t - (e.s - pad - fade)) / fade, (e.e + pad + fade - t) / fade)))); }
     for (let i = 0; i < x.length; i++) { const p = i / sr * 100, k = Math.floor(p); x[i] *= g[k] + (g[k + 1] - g[k]) * (p - k); }
+  }
+  // Fill the holes the noise filter (or a breath) leaves, so the band never stops in the middle of a tune:
+  //   short hole = the note before it rings on; long hole = it rings on a little, then the harp and xylophone answer softly, in key.
+  // Added notes carry fill: true. Returns { notes, holds } (holds = where the hummed note was made longer, for the Hne).
+  // the Pattala fades fast: on long notes it strikes again, softly
+  function restrike(notes, every = 0.42) {
+    return notes.flatMap(e => { const L = e.e - e.s, c = Math.floor(L / every); if (L < 0.8) return [e];
+      return Array.from({ length: c }, (_, k) => ({ ...e, s: e.s + k * L / c, e: e.s + (k + 1) * L / c, db: e.db - (k ? 5 + (k % 2) * 2 : 0) })); });
+  }
+  function fillGaps(src, key) {
+    const out = [], holds = [], inKey = n => key == null || MAJOR.includes(((n - NAMES.indexOf(key)) % 12 + 12) % 12);
+    if (src.length < 3) return { notes: src, holds };
+    const step = Math.max(0.28, Math.min(0.6, median(src.map(e => e.e - e.s))));
+    src.forEach((e, i) => {
+      const nx = src[i + 1], c = { ...e }; out.push(c); if (!nx) return;
+      const gap = nx.s - e.e; if (gap < 0.12) return;
+      const hold = gap <= 1 ? gap - 0.05 : 0.55; c.e = e.e + hold; holds.push({ n: e.n, a: e.e, b: c.e, s: e.s });
+      let t = c.e + 0.03; const room = nx.s - 0.05 - t, cnt = Math.min(24, Math.floor(room / step)); if (gap <= 1 || cnt < 1) return;
+      const d = room / cnt, vol = Math.min(e.db, nx.db) - 5;
+      const back = src.slice(Math.max(0, i - 7), i + 1), echo = cnt > 3 && back.length > 3;      // long hole: echo what was just hummed
+      for (let k = 0; k < cnt; k++, t += d) {
+        let n = echo ? back[k % back.length].n : Math.round(e.n + (nx.n - e.n) * (k + 1) / (cnt + 1));
+        if (!echo && nx.n === e.n) n += k % 2 ? 0 : 2;                                          // same note on both sides: a little turn
+        if (k === cnt - 1 && Math.abs(n - nx.n) > 5) n = nx.n + (n > nx.n ? 2 : -2);             // lead back into the tune
+        while (!inKey(n)) n--;
+        out.push({ ...e, n, s: t, e: t + d * 0.95, db: vol - (k % 2 ? 2 : 0), fill: true }); }
+    });
+    return { notes: out, holds };
+  }
+  // let the hum itself ring on in those places, so the Hne model keeps singing there
+  function holdHum(L, holds) {
+    for (const h of holds) {
+      const a = Math.floor(h.a * CREPE_SR), b = Math.min(L.len, Math.floor(h.b * CREPE_SR)), r0 = Math.floor(h.s * CREPE_SR); let p = 0;
+      for (let i = r0; i < a; i++) p += L.buf[i] ** 2; const amp = Math.sqrt(p / Math.max(1, a - r0)) * 1.1, f = 440 * 2 ** ((h.n - 69) / 12), F = 0.07 * CREPE_SR;
+      const at = t => f * 2 ** (0.2 / 12 * Math.sin(2 * Math.PI * 5.2 * t)); let ph = 0;
+      for (let i = Math.max(0, a - 400); i < b; i++) { ph += 2 * Math.PI * at((i - a) / CREPE_SR) / CREPE_SR; const g = Math.max(0, Math.min(1, (i - a + 400) / F, (b - i) / F));
+        L.buf[i] = L.buf[i] * (1 - g) + g * amp * (Math.sin(ph) + 0.5 * Math.sin(2 * ph) + 0.25 * Math.sin(3 * ph)); }
+      for (let k = Math.floor(h.a * 100) - 2; k < h.b * 100 && k < L.f0.length; k++) if (k >= 0) { L.f0[k] = at(k / 100 - h.a); L.conf[k] = 0.95; }
+    }
   }
   function findNotes(listener, { key = 'auto', minNote = 0.12, mergeGap = 0.15, attackDb = 4, log = null } = {}) {
     const dbAll = listener.loudnessDb();
@@ -189,7 +228,11 @@ const GB = (() => {
       }
       i = j;
     }
-    const res = clean(ev, key, minNote, mergeGap, log);
+    // short, quiet, far from the notes around it = somebody else in the room
+    const longs = ev.filter(e => e.e - e.s > 0.25), ref = longs.length ? median(longs.map(e => e.db)) : -99;
+    const own = ev.filter((e, k) => { const L = e.e - e.s, a = ev[k - 1], b = ev[k + 1]; if (L > 0.3 || e.db > ref - 5) return true;
+      return Math.min(a ? Math.abs(a.n - e.n) : 99, b ? Math.abs(b.n - e.n) : 99) <= 2 && e.db > ref - 11; });
+    const res = clean(own.length ? own : ev, key, minNote, mergeGap, log);
     if (log) log(`melody: ${ev.length} -> ${res.notes.length} notes`);
     return res;
   }
@@ -319,6 +362,6 @@ const GB = (() => {
     return new Blob([new Uint8Array([...hdr, ...bytes])], { type: 'audio/midi' });
   }
 
-  return { SR, CREPE_SR, loadModel, loadSamples, Listener, findNotes, muteOutside, renderSaung, renderPattala,
+  return { SR, CREPE_SR, loadModel, loadSamples, Listener, findNotes, muteOutside, fillGaps, holdHum, restrike, renderSaung, renderPattala,
            mixTracks, rmsGain, wavBlob, midiBlob, NAMES };
 })();
